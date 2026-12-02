@@ -10,7 +10,8 @@ import {
   saveGuests,
 } from "./storage.js";
 import { sheetHTML, SHEET_CSS, PLAYER_ROWS, SHEET_MM } from "./sheetform.js";
-import { getNextEventDate } from "./events.js";
+import { getNextEventDate, getEventsOn } from "./events.js";
+import { 날씨받기 } from "./weather.js";
 import { 참석명단읽기 } from "./band-paste.js";
 import { escapeHtml, todayStr } from "./util.js";
 import { TWO_TEAM_NAME } from "./record.js";
@@ -601,11 +602,39 @@ function copyCanvasToClipboard(canvas) {
   });
 }
 
+// 공지 이미지 맨 아래에 날씨 한 줄 띠를 이어 붙인다(경기 48시간 안 · 받아 왔을 때만).
+// 그림 스타일마다 따로 고치지 않고, 다 그린 그림 밑에 종이색 띠를 더한다. 왼쪽은 날씨,
+// 오른쪽은 받은 시각 — 홈 카드의 날씨 줄과 같은 값(weather.js 가 1시간 받아 둔다).
+function 날씨띠붙이기(canvas, 줄, colorKey) {
+  if (!줄) return canvas;
+  const P = pal(colorKey);
+  const s = 2, w = canvas.width / s, h = canvas.height / s, 띠 = 34, pad = 22;
+  const { canvas: c, ctx } = createScaledCanvas(w, h + 띠, s);
+  ctx.fillStyle = P.paper;
+  ctx.fillRect(0, 0, w, h + 띠);
+  ctx.drawImage(canvas, 0, 0, w, h);
+  ctx.textBaseline = "middle";
+  const y = h + 띠 / 2 - 6;
+  ctx.fillStyle = P.ink;
+  ctx.textAlign = "right";
+  ctx.font = `600 12px ${FONT}`;
+  ctx.globalAlpha = 0.75;
+  ctx.fillText(줄.받음, w - pad, y);
+  const 받음폭 = ctx.measureText(줄.받음).width;
+  ctx.globalAlpha = 1;
+  ctx.textAlign = "left";
+  ctx.font = `800 16px ${FONT}`;
+  ctx.fillText(`${줄.ic} ${줄.글}`, pad, y, w - pad * 2 - 받음폭 - 10);
+  return c;
+}
+
 function showTeamImageModal(rows, gameDate, teamCount) {
   let theme = IMAGE_THEMES[0];
   const 색들 = 철색들(gameDate);
   let colorKey = 색들[0].key;
-  let canvas = theme.draw(rows, gameDate, teamCount, colorKey);
+  let 날씨 = null;
+  const 그리기 = () => 날씨띠붙이기(theme.draw(rows, gameDate, teamCount, colorKey), 날씨, colorKey);
+  let canvas = 그리기();
 
   const backdrop = document.createElement("div");
   backdrop.className = "modal-backdrop";
@@ -636,14 +665,14 @@ function showTeamImageModal(rows, gameDate, teamCount) {
     for (const el of backdrop.querySelectorAll(".ts-style-chip")) {
       el.addEventListener("click", () => {
         theme = IMAGE_THEMES.find((t) => t.key === el.dataset.style) || theme;
-        canvas = theme.draw(rows, gameDate, teamCount, colorKey);
+        canvas = 그리기();
         renderModal();
       });
     }
     for (const el of backdrop.querySelectorAll(".ts-color-chip")) {
       el.addEventListener("click", () => {
         colorKey = el.dataset.color;
-        canvas = theme.draw(rows, gameDate, teamCount, colorKey);
+        canvas = 그리기();
         renderModal();
       });
     }
@@ -668,6 +697,18 @@ function showTeamImageModal(rows, gameDate, teamCount) {
   backdrop.addEventListener("click", (e) => {
     if (e.target === backdrop) backdrop.remove();
   });
+
+  // 그 날 정기 경기(시작 · 끝 시각이 있는 일정)의 날씨를 받아 오면 띠를 붙여 다시 그린다.
+  // 창은 먼저 띄우고 날씨는 뒤따라온다 — 못 받으면 띠 없이 그대로.
+  const 경기 = gameDate ? getEventsOn(gameDate).find((x) => x.startTime && x.endTime && !x.skipped) : null;
+  if (경기) {
+    날씨받기(경기).then((줄) => {
+      if (!줄 || !backdrop.isConnected) return;
+      날씨 = 줄;
+      canvas = 그리기();
+      renderModal();
+    });
+  }
 }
 
 // 기록지 인쇄. 뽑는 김에 그 종이에 인쇄한 명단을 적어 둔다 — 나중에 사진을 올리면

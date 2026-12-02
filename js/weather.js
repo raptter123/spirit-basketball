@@ -84,27 +84,31 @@ async function 받기(e) {
   return await 묻기(null);
 }
 
-/** 홈 카드의 날씨 자리(el)를 채운다. 못 받으면 숨긴 채로 둔다. */
-export async function 날씨채우기(el, e) {
-  if (!el || !날씨보일때(e)) return;
+/** 이 일정의 날씨 줄({ ic, 글, 받음 })을 받아 온다. 보일 때가 아니거나 못 받으면 null.
+ *  홈 카드와 팀 공지 이미지가 같이 쓴다 — 1시간 안이면 받아 둔 것을 쓰니 둘이 같은 값이다. */
+export async function 날씨받기(e) {
+  if (!날씨보일때(e)) return null;
   // 자동 시험(Playwright 등)에서는 묻지 않는다 — 다른 시험이 주말 날짜로 홈을 열 때마다 진짜
   // 날씨 서비스를 부르면 결과가 그날 날씨와 신호에 따라 흔들린다. 날씨 시험만 켜고 잰다.
-  if (navigator.webdriver && !window.__날씨시험) return;
+  if (navigator.webdriver && !window.__날씨시험) return null;
   const 열쇠 = `${e.date} ${e.startTime}-${e.endTime}`;
-  let 줄 = null;
   const 둔것 = getWeatherCache();
-  if (둔것 && 둔것.열쇠 === 열쇠 && Date.now() - 둔것.at < 보관) {
-    줄 = 둔것.줄;
-  } else {
-    try {
-      const data = await 받기(e);
-      const at = Date.now();
-      줄 = data ? 날씨줄(data, e, at) : null;
-      if (줄) saveWeatherCache({ 열쇠, at, 줄 });
-    } catch {
-      줄 = null;
-    }
+  if (둔것 && 둔것.열쇠 === 열쇠 && Date.now() - 둔것.at < 보관) return 둔것.줄;
+  try {
+    const data = await 받기(e);
+    const at = Date.now();
+    const 줄 = data ? 날씨줄(data, e, at) : null;
+    if (줄) saveWeatherCache({ 열쇠, at, 줄 });
+    return 줄;
+  } catch {
+    return null;
   }
+}
+
+/** 홈 카드의 날씨 자리(el)를 채운다. 못 받으면 숨긴 채로 둔다. */
+export async function 날씨채우기(el, e) {
+  if (!el) return;
+  const 줄 = await 날씨받기(e);
   if (!줄 || !el.isConnected) return;
   el.innerHTML = `<span aria-hidden="true">${줄.ic}</span> <b>${줄.글}</b> <small>${줄.받음}</small>`;
   el.hidden = false;
