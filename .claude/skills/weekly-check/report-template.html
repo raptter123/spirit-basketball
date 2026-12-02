@@ -83,7 +83,10 @@ section { display: grid; gap: 16px; }
 .pr { font-family: var(--font-num); font-size: 12px; color: var(--muted); font-weight: 500; }
 .fix ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .fix li { font-size: 14px; }
-.delta { font-family: var(--font-num); white-space: nowrap; }
+/* 전 · 후 값은 각자 한 덩이로 붙이고, 둘 사이에서는 줄을 바꿀 수 있게 한다.
+   통째로 nowrap 이면 긴 값(12/2 "☀️ 0°C · 0°C · 맑음 → …")이 390px 화면을 429px 로 밀었다. */
+.delta { font-family: var(--font-num); }
+.delta s, .delta b { white-space: nowrap; display: inline-block; }
 .delta s { color: var(--bad); text-decoration-thickness: 1px; }
 .delta b { color: var(--good); font-weight: 500; }
 
