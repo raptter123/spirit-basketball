@@ -56,13 +56,13 @@ const 줄 = (p) => p.evaluate(() => {
 });
 
 {
-  const { p, ctx, 물음 } = await 열기("2026-12-11T11:50:00+09:00");
+  const { p, ctx, 물음 } = await 열기("2026-12-18T11:50:00+09:00");
   const r = await 줄(p);
   확인(!r.자리 && 물음.length === 0, `금 11:50(시작 48시간 10분 전) — 날씨 자리 없음 · 물음 ${물음.length}`);
   await ctx.close();
 }
 {
-  const { p, ctx, 물음 } = await 열기("2026-12-11T12:30:00+09:00");
+  const { p, ctx, 물음 } = await 열기("2026-12-18T12:30:00+09:00");
   let r = await 줄(p);
   확인(r.보임 && r.글 === "❄️ 12시 −3°C · 15시 −1°C · 눈 12:30 받은 예보" && 물음.join() === "kma_seamless",
     `금 12:30 — "${r.글}" · 물음 ${물음.join()}`);
@@ -77,29 +77,29 @@ const 줄 = (p) => p.evaluate(() => {
   await ctx.close();
 }
 {
-  const { p, ctx, 물음 } = await 열기("2026-12-12T20:00:00+09:00", { 모드: "모델모름" });
+  const { p, ctx, 물음 } = await 열기("2026-12-19T20:00:00+09:00", { 모드: "모델모름" });
   const r = await 줄(p);
   확인(r.보임 && 물음.join() === "kma_seamless,기본", `기상청 모델을 못 알아들으면 기본 모델로 다시(${물음.join(" → ")}) — "${r.글}"`);
   await ctx.close();
 }
 {
-  const { p, ctx, 물음 } = await 열기("2026-12-12T20:00:00+09:00", { 모드: "기상청빔" });
+  const { p, ctx, 물음 } = await 열기("2026-12-19T20:00:00+09:00", { 모드: "기상청빔" });
   const r = await 줄(p);
   확인(r.보임 && 물음.join() === "kma_seamless,기본" && r.글.startsWith("❄️ 12시 −3°C · 15시 −1°C · 눈"),
     `기상청 모델이 200 인데 값이 비어 오면 기본 모델로 다시(${물음.join(" → ")}) — "${r.글}"`);
-  const 빈줄 = await p.evaluate(async (d) => (await import("./js/weather.js")).날씨줄(d, { date: "2026-12-13", startTime: "12:00", endTime: "15:00" }, 0), 빈응답("2026-12-13"));
+  const 빈줄 = await p.evaluate(async (d) => (await import("./js/weather.js")).날씨줄(d, { date: "2026-12-20", startTime: "12:00", endTime: "15:00" }, 0), 빈응답("2026-12-20"));
   확인(빈줄 === null, `값이 빈 응답으로는 줄을 만들지 않음("0°C · 맑음" 아님) — ${JSON.stringify(빈줄)}`);
   await ctx.close();
 }
 {
-  const { p, ctx } = await 열기("2026-12-13T09:00:00+09:00", { 모드: "끊김" });
+  const { p, ctx } = await 열기("2026-12-20T09:00:00+09:00", { 모드: "끊김" });
   const r = await 줄(p);
   const 카드 = await p.evaluate(() => !!document.querySelector(".home-next .home-next-btns"));
   확인(r.자리 && !r.보임 && 카드, "신호가 끊기면 날씨 줄만 숨고 카드는 그대로");
   await ctx.close();
 }
 {
-  const { p, ctx, 물음 } = await 열기("2026-12-13T15:30:00+09:00");
+  const { p, ctx, 물음 } = await 열기("2026-12-20T15:30:00+09:00");
   const r = await 줄(p);
   확인(!r.자리 && 물음.length === 0, `경기 끝(일 15:30) 뒤 — 날씨 자리 없음 · 물음 ${물음.length}`);
   await ctx.close();
@@ -109,7 +109,7 @@ const 줄 = (p) => p.evaluate(() => {
   let n = 0;
   await ctx.route("https://api.open-meteo.com/**", (route) => { n++; route.abort(); });
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
-  await p.clock.install({ time: new Date("2026-12-12T10:00:00+09:00") });
+  await p.clock.install({ time: new Date("2026-12-19T10:00:00+09:00") });
   await p.goto(`${URL}/index.html#/`); await p.waitForTimeout(600);
   확인(n === 0, `시험 표시 없는 자동 시험 브라우저 — 날씨를 묻지 않음(물음 ${n})`);
   await ctx.close();
@@ -118,9 +118,9 @@ const 줄 = (p) => p.evaluate(() => {
   // 밝은 테마 글씨 명암비(받은 시각은 작은 흐린 글씨라 따로 잰다)
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "Asia/Seoul" });
   await ctx.addInitScript(() => { localStorage.setItem("spirit-theme", "light"); window.__날씨시험 = true; });
-  await ctx.route("https://api.open-meteo.com/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(가짜("2026-12-13")) }));
+  await ctx.route("https://api.open-meteo.com/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(가짜("2026-12-20")) }));
   const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(e.message));
-  await p.clock.install({ time: new Date("2026-12-12T10:00:00+09:00") });
+  await p.clock.install({ time: new Date("2026-12-19T10:00:00+09:00") });
   await p.goto(`${URL}/index.html#/`); await p.waitForTimeout(600);
   const c = await p.evaluate(() => {
     const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number);
