@@ -33,15 +33,21 @@ git fetch origin main -q && git checkout -qB claude/claude-md-docs-mvszjm origin
 
 ```
 ln -sfn /opt/node22/lib/node_modules node_modules
-pip install --quiet openpyxl pillow
+python3 -m pip install --quiet --ignore-installed openpyxl pillow
 apt-get install -y -q --no-install-recommends libreoffice-calc poppler-utils
+python3 -c "import PIL.Image, openpyxl"                 # 오류 없이 끝나야 한다
 ```
 
+`--ignore-installed` 는 12/2 에 더했다. 작업 환경의 `python3`(/usr/local/bin) 가 다른 판
+파이썬용으로 지어진 시스템 PIL(/usr/lib/python3/dist-packages)을 집어서
+`cannot import name '_imaging'` 으로 img 시험이 죽었다 — 코드 탓 아님.
+
 ```
-/opt/node22/bin/node tools/checks/run.mjs          # 전체 26벌, 15분쯤
+/opt/node22/bin/node tools/checks/run.mjs          # 전체 47벌, 15분쯤(12/2: 877초)
 ```
 
 - 판정은 종료 코드 0 **과** 끝줄 "전부 통과" 둘 다. ❌ 만 찾지 않는다.
+  시험이 "죽음 (종료 1)" 으로 끝나면 ❌ 줄이 안 나온다 — 끝줄의 "N벌 실패" 를 본다.
 - 하나라도 깨지면 먼저 `git stash` / `git worktree` 로 지난 판에서 돌려
   원래 깨지던 것인지, 이번 주 변경이 깬 것인지 가른다. **기대값을 고쳐 통과시키지 않는다.**
 - `weekly` · `calholiday` 는 오늘 날짜에 따라 결과가 바뀐다 — 깨지면 날짜부터 의심한다.
