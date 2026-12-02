@@ -3471,6 +3471,14 @@ body:has(#ts-search:focus, .ts-guest-input:focus, #ts-paste-text:focus) .ts-dock
   margin-top: 2px;
 }
 
+/* 그해 마지막 · 첫 경기 표시(js/events.js 해끝일정). 제목 바로 밑 한 줄. */
+.home-next-mark {
+  margin-top: 2px;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
 .home-next-dday {
   flex: none;
   font-family: "SF Mono", "Menlo", ui-monospace, monospace;
