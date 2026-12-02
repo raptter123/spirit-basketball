@@ -3289,13 +3289,21 @@ body:has(#ts-search:focus, .ts-guest-input:focus, #ts-paste-text:focus) .ts-dock
 }
 
 /* 겨울(12 ~ 2월) 홈에 내리는 눈(js/winter.js). 화면 전체에 깔리지만 눌리지 않고,
-   아래 탭 · 헤더보다 뒤에 둔다. 밝은 테마의 크림 바탕에서는 흰 눈이 안 보여서 얼음 파랑. */
+   아래 탭 · 헤더보다 뒤에 둔다. 밝은 테마의 크림 바탕에서는 흰 눈이 안 보여서 얼음 파랑.
+   홈의 글씨 · 카드보다도 뒤(z-index 0 < 1)에 깔아서, 카드 위나 글자 위로는 지나가지
+   않고 카드 사이 빈틈과 바탕에서만 보이게 한다(12/2 에 재 보니 위에 있을 때 화면 안
+   눈 17.5개 중 글씨 위 5.2 · 카드 위 10.2개). */
 .home-snow {
   position: fixed;
   inset: 0;
-  z-index: 1;
+  z-index: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+.home-view > :not(.home-snow) {
+  position: relative;
+  z-index: 1;
 }
 
 .home-snow i {
