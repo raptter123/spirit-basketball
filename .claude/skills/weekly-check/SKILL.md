@@ -55,10 +55,14 @@ python3 -c "import PIL.Image, openpyxl"                 # 오류 없이 끝나�
 ### 3. 점검 도구
 
 ```
-/opt/node22/bin/node tools/checks/audit.mjs        # tap-contrast a11y monkey dates weight
+/opt/node22/bin/node tools/checks/audit.mjs        # tap-contrast a11y monkey dates weight weather-live
 ```
 
 판정 없이 숫자만 낸다. 지난주 값과 견줘서 **늘어난 것**을 본다.
+
+`weather-live` 는 진짜 날씨 서버(api.open-meteo.com)를 부른다. 작업 환경 허용 목록에 그
+주소가 있어야 한다(12/2 에 넣음). "닿지 않음" 이 나오면 목록부터 본다. ⚠️ 가 나오면 홈
+날씨 줄이 실제 값과 다르다는 뜻이다 — 12/2 의 "0°C · 맑음"(#187)이 이렇게 보인다.
 기준: 누를 곳 44px · 글씨 명암비 4.5 · 선/도형 3.0 · 글씨 크기 12/14/16/18/20/24 ·
 폰 한 화면 390×844 (넓은 폰 414 · 430, 좁은 폰 320 도 본다).
 
