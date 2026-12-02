@@ -7,6 +7,8 @@
 // 2) 한국 기상청 모델(kma_seamless)로 묻고, "12시 −3°C · 15시 −1°C · 눈 · 12:30 받은 예보".
 // 3) 1시간 안에 다시 열면 받아 둔 것을 쓰고(묻지 않음), 1시간이 지나면 새로 묻는다.
 // 4) 모델 이름을 못 알아들으면(400) 기본 모델로 한 번 더 묻는다.
+//    기상청 모델이 200 OK 인데 값이 전부 비어(null) 와도 기본 모델로 — "0°C · 맑음" 을 띄우지 않는다.
+//    (2026-12-02 실제 응답: kma_seamless 168시간 중 값 있는 시간 0)
 // 5) 신호가 끊기면 이 줄만 숨는다 — 오류 없음.
 // 6) 경기가 끝나면 사라진다.
 // 7) 시험 표시(__날씨시험)가 없는 자동 시험 브라우저에서는 묻지 않는다 — 다른 시험이 흔들리지 않게.
@@ -24,6 +26,11 @@ const 가짜 = (date) => {
   const weather_code = time.map((_, h) => (h === 13 ? 73 : 3));
   return { hourly: { time, temperature_2m, weather_code } };
 };
+// 2026-12-02 에 기상청 모델이 실제로 돌려준 모양 — 시각은 다 있고 값은 전부 null.
+const 빈응답 = (date) => {
+  const time = Array.from({ length: 24 }, (_, h) => `${date}T${String(h).padStart(2, "0")}:00`);
+  return { hourly: { time, temperature_2m: time.map(() => null), weather_code: time.map(() => null) } };
+};
 
 async function 열기(시각, { 모드 = "정상" } = {}) {
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: "Asia/Seoul" });
@@ -34,6 +41,7 @@ async function 열기(시각, { 모드 = "정상" } = {}) {
     물음.push(u.searchParams.get("models") || "기본");
     if (모드 === "끊김") return route.abort();
     if (모드 === "모델모름" && u.searchParams.get("models")) return route.fulfill({ status: 400, body: '{"error":true}' });
+    if (모드 === "기상청빔" && u.searchParams.get("models")) return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(빈응답(u.searchParams.get("start_date"))) });
     return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(가짜(u.searchParams.get("start_date"))) });
   });
   const p = await ctx.newPage();
@@ -72,6 +80,15 @@ const 줄 = (p) => p.evaluate(() => {
   const { p, ctx, 물음 } = await 열기("2026-12-12T20:00:00+09:00", { 모드: "모델모름" });
   const r = await 줄(p);
   확인(r.보임 && 물음.join() === "kma_seamless,기본", `기상청 모델을 못 알아들으면 기본 모델로 다시(${물음.join(" → ")}) — "${r.글}"`);
+  await ctx.close();
+}
+{
+  const { p, ctx, 물음 } = await 열기("2026-12-12T20:00:00+09:00", { 모드: "기상청빔" });
+  const r = await 줄(p);
+  확인(r.보임 && 물음.join() === "kma_seamless,기본" && r.글.startsWith("❄️ 12시 −3°C · 15시 −1°C · 눈"),
+    `기상청 모델이 200 인데 값이 비어 오면 기본 모델로 다시(${물음.join(" → ")}) — "${r.글}"`);
+  const 빈줄 = await p.evaluate(async (d) => (await import("./js/weather.js")).날씨줄(d, { date: "2026-12-13", startTime: "12:00", endTime: "15:00" }, 0), 빈응답("2026-12-13"));
+  확인(빈줄 === null, `값이 빈 응답으로는 줄을 만들지 않음("0°C · 맑음" 아님) — ${JSON.stringify(빈줄)}`);
   await ctx.close();
 }
 {
