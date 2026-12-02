@@ -10,7 +10,7 @@ import { 화면켜두기 } from "./wakelock.js";
 import { ROSTER } from "./roster.js";
 import { jerseyHTML } from "./jersey.js";
 import { GLOSSARY, GLOSSARY_GROUPS } from "./glossary.js";
-import { getUpcomingEvents, getSkippedBetween } from "./events.js";
+import { getUpcomingEvents, getSkippedBetween, 해끝일정 } from "./events.js";
 import { escapeHtml, todayStr } from "./util.js";
 import { 눈HTML, 성탄모자 } from "./winter.js";
 import { 날씨보일때, 날씨채우기 } from "./weather.js";
@@ -128,6 +128,8 @@ function homeNextHTML() {
   // 한 덩어리(nowrap)로 싸고 조각 사이 " · " 에서만 줄이 바뀌게 한다.
   const 덩어리 = (조각들) => 조각들.filter(Boolean).map((x) => `<span>${escapeHtml(x)}</span>`).join(" · ");
   const 둘째줄 = 덩어리([시간, e.location, e.entrance]);
+  // 그해 마지막 · 첫 경기면 제목 밑에 한 줄(쉬는 날은 빼고 센다).
+  const 해끝 = 해끝일정(e);
   const 오늘이날 = e.date === todayStr();
   const 마감 = 오늘이날 ? "" : 덩어리(rsvpDueLabel(e));
   // 가장 가까운 정기 일정 앞에 쉬는 날이 끼어 있으면 먼저 알린다. 안 그러면 늘 가던 날
@@ -144,6 +146,7 @@ function homeNextHTML() {
         <span class="home-next-dday">${dDayLabel(e.date)}</span>
         <h2 id="home-next-title" class="home-next-what">${escapeHtml(제목)} · ${longDateLabel(e.date)}</h2>
       </div>
+      ${해끝 ? `<p class="home-next-mark">${해끝 === "마지막" ? "🎉 올해 마지막 경기" : "🎍 새해 첫 경기"}</p>` : ""}
       ${둘째줄 ? `<p class="home-next-sub">${둘째줄}</p>` : ""}
       ${마감 ? `<p class="home-next-due">${마감}</p>` : ""}
       ${쉼.length ? `<p class="home-next-off">${쉼.map((x) => escapeHtml(x)).join("<br />")}</p>` : ""}

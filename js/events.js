@@ -125,6 +125,27 @@ export function getEventsOn(dateStr) {
   return [...recurringEventsOn(dateStr), ...EVENTS.filter((e) => e.date === dateStr)];
 }
 
+// from ~ to(둘 다 "YYYY-MM-DD", 포함) 사이에 쉬지 않는 일정이 하루라도 있나.
+function 일정있나(from, to) {
+  const d = new Date(`${from}T00:00:00`), 끝 = new Date(`${to}T00:00:00`);
+  for (; d <= 끝; d.setDate(d.getDate() + 1)) {
+    if (getEventsOn(dateStr(d)).some((x) => !x.skipped)) return true;
+  }
+  return false;
+}
+
+/** 이 일정이 그해 마지막 일정이면 "마지막", 첫 일정이면 "첫", 아니면 null.
+ *  쉬는 날(SKIP_DAYS)은 빼고 센다 — 12/27 을 쉬면 12/20 이 마지막이 된다.
+ *  같은 날 다른 일정은 따지지 않는다. */
+export function 해끝일정(e) {
+  const 해 = e.date.slice(0, 4);
+  const 하루 = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return dateStr(d); };
+  // 12/31 · 1/1 이면 범위가 비어(from > to) 일정있나() 가 false — 그대로 마지막 · 첫이 된다.
+  if (!일정있나(하루(e.date, 1), `${해}-12-31`)) return "마지막";
+  if (!일정있나(`${해}-01-01`, 하루(e.date, -1))) return "첫";
+  return null;
+}
+
 // fromDateStr 기준 windowDays 일 안의 모든 일정(반복 + 단발성)을 날짜순으로 반환.
 // 쉬는 날(SKIP_DAYS)의 정기 일정은 빼고 그다음 주를 보여 준다.
 // 자체전처럼 매주 반복되는 일정은 매번 나열하면 목록만 길어지고 정보가 없으므로,
