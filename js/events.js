@@ -35,6 +35,23 @@ export const EVENTS = [
     gameTime: "7분 4Q 경기 (타임아웃 전반 1, 후반 2)",
     ball: "윌슨 evo nxt",
   },
+  {
+    date: "2026-12-12",
+    title: "우장체육관 대회",
+    type: "대회",
+    location: "일산 우장체육관",
+    address: "경기 고양시 일산동구 사리현동 613",
+    note: "첫 경기 12:30 ~",
+    format: "최소 2경기 보장",
+    fee: "300,000원 (참가자 1/n)",
+    gameTime: "7분 4Q 경기(2심) / 자유투 데드",
+    ball: "몰텐 BG4500",
+    rules: [
+      "선수 출신 출전 불가",
+      "만 45세 이상 +1점 선수 적용",
+      "쿼터 제한 선수 참여 불가",
+    ],
+  },
 ];
 
 export const RECURRING_EVENTS = [

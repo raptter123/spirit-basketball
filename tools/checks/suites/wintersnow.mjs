@@ -41,7 +41,7 @@ for (const [시각, 기대] of [["2026-11-30T12:00:00+09:00", false], ["2026-12-
 }
 
 {
-  const { p, ctx } = await 열기("2026-12-10T12:00:00+09:00");
+  const { p, ctx } = await 열기("2026-12-17T12:00:00+09:00");
   const r = await 눈(p);
   확인(r.눌림 === "none", `눈은 눌리지 않음(pointer-events ${r.눌림})`);
   // 눈이 덮은 자리의 단추 — 홈의 '팀 짜기' 를 눌러 화면이 바뀌나
@@ -58,14 +58,14 @@ for (const [시각, 기대] of [["2026-11-30T12:00:00+09:00", false], ["2026-12-
 }
 
 {
-  const { p, ctx } = await 열기("2026-12-10T12:00:00+09:00", { motion: "reduce" });
+  const { p, ctx } = await 열기("2026-12-17T12:00:00+09:00", { motion: "reduce" });
   const r = await 눈(p);
   확인(r.있음 && !r.보임, "'동작 줄이기' 를 켜면 눈이 안 보임(display none)");
   await ctx.close();
 }
 
 for (const theme of ["dark", "light"]) {
-  const { p, ctx } = await 열기("2026-12-10T12:00:00+09:00", { theme });
+  const { p, ctx } = await 열기("2026-12-17T12:00:00+09:00", { theme });
   const r = await 눈(p);
   // 밝은 테마에서는 흰 눈이 크림 바탕에 묻히므로 흰색이 아니어야 한다.
   확인(r.색 !== r.바탕 && (theme === "dark" || !r.색.startsWith("rgba(255, 255, 255")), `${theme} 눈 색 ${r.색} · 바탕 ${r.바탕}`);
