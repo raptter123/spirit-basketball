@@ -82,20 +82,23 @@ for (const [시각, 기대] of [["2026-11-30T12:00:00+09:00", false], ["2026-12-
   }, [a.toString("base64"), c.toString("base64")]);
   const 카드들 = await p.locator(".home-next, .home-card").all();
   let 다른카드 = 0, 잰카드 = 0, 바탕다름 = 0;
+  const 다른픽셀 = [];
   for (const ms of [2000, 6000, 11000]) {
     await p.evaluate((ms) => document.getAnimations().forEach((a) => { a.pause(); a.currentTime = ms; }), ms);
     // 카드 둥근 모서리(12px) 밖은 바탕이 비치므로 안쪽만 잘라 찍는다.
     const 안쪽 = async (c) => { const x = await c.boundingBox(); return x && x.y + x.height <= 844 ? { x: x.x + 12, y: x.y + 12, width: x.width - 24, height: x.height - 24 } : null; };
     const 찍기 = async () => Promise.all([p.screenshot(), ...카드들.map(async (c) => { const clip = await 안쪽(c); return clip ? p.screenshot({ clip }) : null; })]);
     const 켬 = await 찍기();
-    await p.evaluate(() => { document.querySelector(".home-snow").style.visibility = "hidden"; });
+    // 눈 층을 숨기지(visibility) 않고 점 색만 투명하게 바꾼다. 층을 숨기면 CI(크로미움 소프트웨어
+    // 그리기)에서 카드의 합성 방식이 바뀌어 글씨 테두리가 달라졌다(12/2: 21장 전부 다름).
+    await p.evaluate(() => { const st = document.createElement("style"); st.id = "눈끔"; st.textContent = ".home-snow i { background: transparent !important; }"; document.head.append(st); });
     const 끔 = await 찍기();
-    await p.evaluate(() => { document.querySelector(".home-snow").style.visibility = ""; });
+    await p.evaluate(() => document.getElementById("눈끔").remove());
     if ((await 차이(켬[0], 끔[0])) > 0) 바탕다름++;
-    for (let i = 1; i < 켬.length; i++) { if (!켬[i]) continue; 잰카드++; if ((await 차이(켬[i], 끔[i])) > 0) 다른카드++; }
+    for (let i = 1; i < 켬.length; i++) { if (!켬[i]) continue; 잰카드++; const n = await 차이(켬[i], 끔[i]); if (n > 0) { 다른카드++; 다른픽셀.push(n); } }
   }
   확인(바탕다름 === 3, `눈이 그려지고 있음 — 세 순간 모두 화면 전체 그림이 눈 켬 · 끔에 따라 다름(${바탕다름}/3)`);
-  확인(다른카드 === 0, `눈은 카드 뒤 — 화면 안 카드 ${잰카드}장(세 순간 합) 중 눈 때문에 달라진 카드 ${다른카드}장`);
+  확인(다른카드 === 0, `눈은 카드 뒤 — 화면 안 카드 ${잰카드}장(세 순간 합) 중 눈 때문에 달라진 카드 ${다른카드}장${다른픽셀.length ? ` (다른 픽셀 ${다른픽셀.join(", ")})` : ""}`);
   await 비교.close(); await ctx.close();
 }
 
