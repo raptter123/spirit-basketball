@@ -1,6 +1,6 @@
 // 주간 점검 도구 — 합격/불합격이 아니라 "지금 어떤가" 를 재서 보고한다.
 //
-//   node tools/checks/audit.mjs              다섯 가지 전부
+//   node tools/checks/audit.mjs              여섯 가지 전부
 //   node tools/checks/audit.mjs dates a11y   고른 것만
 //
 // 각 도구가 무엇을 재는지는 아래 목록에 적었다. 회귀 시험(run.mjs)이 "예전에 고친 것이
@@ -18,6 +18,7 @@ const 도구 = {
   monkey:         "화면마다 보이는 버튼 · 링크를 전부 한 번씩 눌러 자바스크립트 오류 모으기",
   dates:          "날짜 바뀌는 순간(월말 · 연말 · 공휴일 목록 끝) — 홈 · 달력 · 팀 편성",
   weight:         "첫 화면 무게 — 요청 수 · 크기 · 큰 파일 순",
+  "weather-live": "홈 날씨 줄을 진짜 날씨 서버로 — 두 모델 값이 찼나 · 사이트가 띄운 줄 · 어느 모델 값인가(인터넷 필요)",
 };
 const 고름 = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(도구);
 for (const n of 고름) if (!도구[n]) { console.error(`모르는 도구: ${n}\n있는 것: ${Object.keys(도구).join(" ")}`); process.exit(2); }
