@@ -4,7 +4,7 @@
 //   Open-Meteo(https://open-meteo.com) — 열쇠(API key)가 없어도 되는 무료 날씨 서비스.
 //   이 사이트는 열쇠를 숨길 곳이 없어서 열쇠 없는 곳만 쓸 수 있다. 한국 기상청 모델
 //   (kma_seamless: 한반도 1.5km 격자, 6시간마다 새로 계산)을 먼저 묻고, 그 모델 이름을
-//   못 알아들으면 기본 모델로 한 번 더 묻는다.
+//   못 알아듣거나 경기 시간대 값이 비어 오면 기본 모델로 한 번 더 묻는다.
 //
 // 언제
 //   경기 시작 48시간 전부터 경기 끝까지만 보여 준다(일요일 12시 경기면 금요일 12시부터).
@@ -48,8 +48,13 @@ export function 날씨줄(data, e, 받은시각) {
   const 칸 = (시) => h.time.indexOf(`${e.date}T${String(시).padStart(2, "0")}:00`);
   const a = 칸(시작시), z = 칸(끝시);
   if (a < 0 || z < 0) return null;
-  const 기온 = (i) => `${Math.round(h.temperature_2m[i])}°C`.replace("-", "−");
+  // 값이 비어(null) 오면 없는 것으로 본다. Math.round(null) 은 0 이라 "0°C" 가 되고,
+  // 날씨 코드가 하나도 없으면 날씨말() 이 "맑음" 을 내기 때문이다.
+  const t = h.temperature_2m || [];
+  if (!Number.isFinite(t[a]) || !Number.isFinite(t[z])) return null;
+  const 기온 = (i) => `${Math.round(t[i])}°C`.replace("-", "−");
   const codes = (h.weather_code || []).slice(a, z + 1).filter((c) => c != null);
+  if (!codes.length) return null;
   const [ic, 말] = 날씨말(codes);
   const 받음 = new Date(받은시각);
   const hh = String(받음.getHours()).padStart(2, "0"), mm = String(받음.getMinutes()).padStart(2, "0");
@@ -72,7 +77,11 @@ async function 받기(e) {
       clearTimeout(t);
     }
   };
-  return (await 묻기("kma_seamless")) || (await 묻기(null));
+  // 기상청 모델은 200 OK 로 답하면서 값이 전부 비어 올 때가 있다(2026-12-02 에 잰 값:
+  // kma_seamless · kma_ldps · kma_gdps 모두 168시간 중 값 있는 시간 0). 그때도 기본 모델로.
+  const 기상청 = await 묻기("kma_seamless");
+  if (기상청 && 날씨줄(기상청, e, 0)) return 기상청;
+  return await 묻기(null);
 }
 
 /** 홈 카드의 날씨 자리(el)를 채운다. 못 받으면 숨긴 채로 둔다. */
