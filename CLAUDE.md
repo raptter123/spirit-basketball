@@ -146,6 +146,10 @@
 
 **말하기 전에 잰다.** 이 프로젝트에서 눈으로 본 것은 근거가 아니다.
 
+**매주 월요일 04:43(서울) 자동 점검이 돈다**(`.github/workflows/weekly.yml`) — 전체 회귀
+시험 + 진짜 날씨(`weather-live`). 깨지면 "🤖 자동 점검" 으로 시작하는 이슈가 열리고,
+다시 통과하면 닫힌다. 주간 점검을 시작할 때 열린 이슈가 있는지부터 본다.
+
 ```
 npx --offline http-server -p 8911 -s .      # 저장소 안에서
 /opt/node22/bin/node tools/real-photo-check.mjs   # 실제 사진 판독 시험

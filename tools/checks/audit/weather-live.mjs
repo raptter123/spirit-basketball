@@ -13,6 +13,10 @@
 //
 // 인터넷이 필요해서 PR 자동 검사(run.mjs)에는 넣지 않는다. 작업 환경에서 날씨 서버가
 // 막혀 있으면(프록시 403) 그렇다고만 적고 끝난다.
+//
+// 종료 코드: 화면이 실제 값과 다를 때만 1 — 띄운 기온이 두 모델 어느 값과도 다르거나,
+// 기본 모델에 값이 있는데 줄이 안 떴을 때. 매주 자동 점검(.github/workflows/weekly.yml)이
+// 이걸로 알림을 낸다. 서버에 닿지 않거나 경기가 멀어 값이 없는 것은 0(버그가 아님).
 import { chromium } from "playwright";
 import { URL } from "../lib.mjs";
 
@@ -69,7 +73,9 @@ const 시작 = new Date(`${e.date}T${e.startTime}:00+09:00`).getTime();
 const 연시각 = Math.max(Date.now(), 시작 - 47 * 3600e3);
 const 둘 = await 열기(연시각);
 const 물음 = [];
+const 사이트상태 = [];
 둘.p.on("request", (r) => { if (r.url().includes("open-meteo")) 물음.push(new globalThis.URL(r.url()).searchParams.get("models") || "기본"); });
+둘.p.on("response", (r) => { if (r.url().includes("open-meteo")) 사이트상태.push(r.status()); });
 await 둘.p.goto(`${URL}/index.html#/`); await 둘.p.waitForTimeout(8000);
 const 화면 = await 둘.p.evaluate(() => {
   const el = document.getElementById("home-weather");
@@ -78,7 +84,7 @@ const 화면 = await 둘.p.evaluate(() => {
 await 둘.ctx.close();
 const 연글 = new Date(연시각).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 console.log(`\n2) 사이트 화면 (${연글} 으로 열기)`);
-console.log(`  물은 순서: ${물음.join(" → ") || "없음"}`);
+console.log(`  물은 순서: ${물음.join(" → ") || "없음"}${사이트상태.length ? ` (HTTP ${사이트상태.join(" · ")})` : ""}`);
 console.log(`  띄운 줄: ${화면}`);
 
 // 3) 띄운 기온이 어느 모델 것인가
@@ -86,9 +92,12 @@ const 기온들 = [...화면.matchAll(/(−?-?\d+)°C/g)].map((m) => Number(m[1]
 const 같나 = (r) => r.찬칸 && 기온들.length === 2 && Math.round(r.시작) === 기온들[0] && Math.round(r.끝) === 기온들[1];
 const 출처 = 같나(직접.기상청) ? "기상청" : 같나(직접.기본) ? "기본 모델" : null;
 console.log("\n3) 맞대 보기");
-if (출처) console.log(`  ✅ 띄운 기온 ${기온들.join(" · ")}°C = ${출처} 값`);
-else if (!기온들.length) console.log(`  ⚠️ 줄이 안 떴음 — 기본 모델에 값이 ${직접.기본.찬칸 ? "있는데" : "없어서"}`);
-else console.log(`  ⚠️ 띄운 기온 ${기온들.join(" · ")}°C 가 두 모델 어느 값과도 다름`);
+let 틀림 = false;
+if (!기온들.length && 사이트상태.some((x) => x !== 200)) console.log(`  ⏸️ 사이트가 물을 때 날씨 서버가 값을 안 줘서(HTTP ${사이트상태.join(" · ")}) 줄이 숨음 — 사이트 잘못 아님`);
+else if (직접.기본.상태 !== 200 && 직접.기상청.상태 !== 200) console.log(`  ⏸️ 날씨 서버가 값을 안 줘서 맞대 보지 못함(HTTP ${직접.기본.상태 ?? "-"} · ${직접.기상청.상태 ?? "-"}, 429 는 요청이 너무 많다는 뜻)`);
+else if (출처) console.log(`  ✅ 띄운 기온 ${기온들.join(" · ")}°C = ${출처} 값`);
+else if (!기온들.length) { 틀림 = !!직접.기본.찬칸; console.log(`  ⚠️ 줄이 안 떴음 — 기본 모델에 값이 ${직접.기본.찬칸 ? "있는데" : "없어서"}`); }
+else { 틀림 = true; console.log(`  ⚠️ 띄운 기온 ${기온들.join(" · ")}°C 가 두 모델 어느 값과도 다름`); }
 if (직접.기상청.찬칸 === 0) console.log("  ℹ️ 기상청 모델은 지금 값이 비어 있음 — 기본 모델로 돌아가는 중");
 
-await b.close(); process.exit(0);
+await b.close(); process.exit(틀림 ? 1 : 0);

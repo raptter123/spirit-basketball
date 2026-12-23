@@ -1,0 +1,122 @@
+name: 매주 자동 점검
+
+# 매주 월요일 새벽(서울 04:43)에 전체 회귀 시험과 진짜 날씨 확인(weather-live)을 돈다.
+#
+# PR 검사(checks.yml)는 코드가 바뀔 때 빠른 묶음만 돈다. 그래서 날짜가 지나며 깨지는 것
+# (달력 · 공휴일 · 연말)이나 바깥 서비스가 바뀌어 깨지는 것은 못 잡는다 — 12/2 에 홈 날씨 줄이
+# "0°C · 맑음" 으로 떠 있던 것을 6주 동안 아무도 몰랐다(#187).
+#
+# 깨지면 이슈를 하나 연다(이미 열려 있으면 댓글을 단다). 저장소 주인에게 GitHub 알림
+# (메일 · 앱)이 간다. 다음에 다시 통과하면 그 이슈에 "다시 통과" 를 남기고 닫는다.
+#
+# 이 파일을 고치는 PR 에서는 시험까지만 돌고 이슈는 만들지 않는다(무엇을 할지만 찍는다).
+#
+# 알아 둘 것: 공개 저장소는 60일 동안 저장소에 아무 활동이 없으면 GitHub 가 예약 실행을
+# 멈춘다. 멈추면 Actions 화면에서 "Enable workflow" 를 누르면 다시 돈다.
+on:
+  schedule:
+    - cron: "43 19 * * 0"   # 일요일 19:43 UTC = 월요일 04:43 서울
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/weekly.yml
+      - tools/checks/audit/weather-live.mjs
+      - tools/checks/audit.mjs
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: weekly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04   # checks.yml 과 같은 까닭(Playwright 1.56.1 이 26.04 를 모름)
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 한글 글꼴 · LibreOffice · poppler
+        # 전체 묶음의 xlsimg 는 받은 엑셀을 LibreOffice 로 열어 그림을 확인한다.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends fonts-wqy-zenhei libreoffice-calc poppler-utils
+      - name: Playwright
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: openpyxl · Pillow
+        run: pip install --quiet openpyxl pillow
+
+      - name: 전체 회귀 시험
+        id: suite
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node tools/checks/run.mjs 2>&1 | tee suite.log
+
+      - name: 진짜 날씨(weather-live)
+        id: weather
+        continue-on-error: true
+        # 화면이 실제 날씨 값과 다를 때만 실패한다. 서버가 429 등으로 답을 안 주거나
+        # 경기가 멀어 값이 없는 것은 통과(사이트 잘못이 아님).
+        run: |
+          set -o pipefail
+          node tools/checks/audit.mjs weather-live 2>&1 | tee weather.log
+
+      - name: 결과 정리 · 알림
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SUITE: ${{ steps.suite.outcome }}
+          WEATHER: ${{ steps.weather.outcome }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          TODAY=$(TZ=Asia/Seoul date +%F)
+          PREFIX="🤖 자동 점검"
+          BROKEN=0
+          [ "$SUITE" = success ] || BROKEN=1
+          [ "$WEATHER" = success ] || BROKEN=1
+
+          {
+            echo "## 매주 자동 점검 · $TODAY"
+            echo "- 전체 회귀 시험: $([ "$SUITE" = success ] && echo '✅ 통과' || echo '❌ 실패')"
+            echo "- 진짜 날씨: $([ "$WEATHER" = success ] && echo '✅ 통과' || echo '❌ 화면이 실제 날씨와 다름')"
+            echo
+            echo '```'
+            grep -E "❌|죽음|끝줄 없음|전부 통과|벌 실패" suite.log | tail -20 || true
+            grep -E "다음 정기 경기|띄운 줄|✅|⚠️|⏸️|ℹ️" weather.log || true
+            echo '```'
+            echo
+            echo "자세한 기록: $RUN_URL"
+          } > 보고.md
+          cat 보고.md >> "$GITHUB_STEP_SUMMARY"
+
+          # 열려 있는 자동 점검 이슈(제목이 "🤖 자동 점검" 으로 시작) 하나를 찾는다.
+          OPEN=$(gh api "repos/$REPO/issues?state=open&per_page=100" \
+            --jq "[.[] | select(.pull_request == null) | select(.title | startswith(\"$PREFIX\"))][0].number // empty")
+
+          if [ "$EVENT" = pull_request ]; then
+            echo "PR 이라 이슈는 건드리지 않음 — BROKEN=$BROKEN, 열린 이슈=${OPEN:-없음}"
+          elif [ "$BROKEN" = 1 ]; then
+            if [ -n "$OPEN" ]; then
+              gh api -X POST "repos/$REPO/issues/$OPEN/comments" -F body=@보고.md --jq .html_url
+            else
+              gh api -X POST "repos/$REPO/issues" -f title="$PREFIX 실패 — $TODAY" -F body=@보고.md --jq .html_url
+            fi
+          elif [ -n "$OPEN" ]; then
+            printf '%s\n\n%s\n' "✅ $TODAY 다시 통과해서 닫아요." "$RUN_URL" > 통과.md
+            gh api -X POST "repos/$REPO/issues/$OPEN/comments" -F body=@통과.md --jq .html_url
+            gh api -X PATCH "repos/$REPO/issues/$OPEN" -f state=closed --jq .state
+          fi
+
+          exit $BROKEN
