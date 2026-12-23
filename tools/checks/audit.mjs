@@ -6,6 +6,8 @@
 // 각 도구가 무엇을 재는지는 아래 목록에 적었다. 회귀 시험(run.mjs)이 "예전에 고친 것이
 // 다시 깨지지 않았나" 를 본다면, 이쪽은 "아직 못 찾은 것이 있나" 를 찾는다.
 // 결과를 보고 고칠 것 · 넘길 것을 사람이 고른다 — 그래서 여기서는 판정하지 않는다.
+// 다만 도구가 0 이 아닌 코드로 끝나면 그 코드를 그대로 돌려준다(지금은 weather-live 가
+// 화면이 실제 날씨와 다를 때만 1). 매주 자동 점검이 이걸 보고 알림을 낸다.
 import { spawn } from "child_process";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -25,12 +27,14 @@ for (const n of 고름) if (!도구[n]) { console.error(`모르는 도구: ${n}\
 
 const 서버 = process.env.CHECK_URL ? null : await 서버띄우기();
 const 주소 = process.env.CHECK_URL || 서버.url;
+let 끝코드 = 0;
 for (const n of 고름) {
   console.log(`\n━━━ ${n} — ${도구[n]}`);
-  await new Promise((resolve) => {
+  끝코드 = Math.max(끝코드, await new Promise((resolve) => {
     const 자식 = spawn(process.execPath, [path.join(여기, "audit", `${n}.mjs`)],
       { cwd: 저장소, env: { ...process.env, CHECK_URL: 주소 }, stdio: "inherit" });
-    자식.on("close", resolve);
-  });
+    자식.on("close", (code) => resolve(code ?? 1));
+  }));
 }
 if (서버) await 서버.닫기();
+process.exit(끝코드);
