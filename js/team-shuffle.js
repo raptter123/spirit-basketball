@@ -898,7 +898,7 @@ export function mountTeamBuilder(container) {
   // 팀 배정을 시작하면 참석자 고르기(칩 38개 · 980px)를 한 줄로 접는다. 다시 고칠 때만 펼친다.
   // 배정이 하나도 없으면 접을 것도 없으니 저절로 펼쳐진 상태로 돌아간다.
   let pickOpen = false;
-  // 3팀 판에서 옮길 팀 단추를 펼쳐 둔 사람(한 번에 한 명).
+  // 팀 판에서 옮길 팀 단추를 펼쳐 둔 사람(한 번에 한 명).
   let chipOpen = null;
   // 게스트는 날짜에 묶여 있다. 날짜를 바꾸면 그 날짜의 목록으로 통째로 갈아탄다.
   let guests = getGuests(gameDate);
@@ -1009,14 +1009,13 @@ export function mountTeamBuilder(container) {
     const unassigned = selectedNames.length - teamsPlayers.reduce((a, t) => a + t.length, 0);
 
     // 팀 판의 이름 칩. team 이 null 이면 '남은 사람' 줄의 칩이다.
-    // 2팀은 누르면 바로 옮긴다(남은 사람 → 화이트, 화이트 ↔ 퍼플).
-    // 3팀은 누르면 그 자리에 옮길 팀 단추가 펼쳐진다 — 한 번 누름으로는 어느 팀으로 갈지 정할 수 없다.
+    // 누르면 그 자리에 옮길 팀 단추가 펼쳐진다(사람 고르기 → 팀 고르기). 2팀도 같다 —
+    // 예전에는 2팀만 누르면 바로 옮겼는데(남은 사람 → 화이트, 화이트 ↔ 퍼플), 퍼플로 보내려면
+    // 화이트로 한 번 갔다가 다시 눌러야 해서 바꿔 달라는 말이 나왔다(12/29).
     function chipHTML(name, team) {
       const p = playersByName[name];
       const 이름 = escapeHtml(nameWithCaptain(p));
-      const 열림 = teamCount !== 2 && chipOpen === name;
-      const 갈곳 = teamCount === 2 ? (team === null ? 0 : 1 - team) : null;
-      const 설명 = teamCount === 2 ? `${이름}, 누르면 ${팀표(2, 갈곳).이름}로` : 이름;
+      const 열림 = chipOpen === name;
       const 단추들 = 열림
         ? `<div class="ts-move-list" role="group" aria-label="${이름} 옮길 곳">${Array.from({ length: teamCount }, (_, j) => j)
             .filter((j) => j !== team)
@@ -1027,9 +1026,7 @@ export function mountTeamBuilder(container) {
           }</div>`
         : "";
       return `<li class="ts-chip-item${열림 ? " is-open" : ""}">
-        <button type="button" class="ts-chip" data-name="${escapeHtml(name)}" aria-label="${설명}"${
-          teamCount === 2 ? "" : ` aria-expanded="${열림}"`
-        }>${jerseyHTML(p, "is-sm")}<span class="ts-chip-name">${이름}${guestTagHTML(p)}</span></button>${단추들}</li>`;
+        <button type="button" class="ts-chip" data-name="${escapeHtml(name)}" aria-expanded="${열림}">${jerseyHTML(p, "is-sm")}<span class="ts-chip-name">${이름}${guestTagHTML(p)}</span></button>${단추들}</li>`;
     }
 
     // 팀마다 예상치(7인 팀으로 환산, 괄호는 인당 평균). 예전 미리보기 카드에 한 줄로
@@ -1159,7 +1156,7 @@ export function mountTeamBuilder(container) {
       <h2 class="section-title" id="ts-assign-title">팀 배정</h2>
       <p class="hint">${
         teamCount === 2
-          ? "이름을 누르면 다른 팀으로 옮겨요. 남은 사람은 누르면 화이트로 들어가요."
+          ? "이름을 누르면 화이트 · 퍼플 중 보낼 팀 단추가 나와요."
           : "이름을 누르면 옮길 팀 단추가 나와요."
       }</p>
       <div class="ts-assign-toolbar">
@@ -1230,8 +1227,8 @@ export function mountTeamBuilder(container) {
     container.querySelectorAll(".team-count-select .chip").forEach((btn) => {
       btn.addEventListener("click", () => {
         teamCount = Number(btn.dataset.count);
-        // 3팀에서 펼쳐 둔 옮길 곳 단추는 팀 수가 바뀌면 접는다. 남겨 두면 2팀에 갔다가
-        // 3팀으로 돌아왔을 때 예전에 펼친 칩이 저 혼자 펼쳐진 채로 나온다.
+        // 펼쳐 둔 옮길 곳 단추는 팀 수가 바뀌면 접는다. 남겨 두면 다른 팀 수에 갔다가
+        // 돌아왔을 때 예전에 펼친 칩이 저 혼자 펼쳐진 채로 나온다.
         chipOpen = null;
         Object.keys(assignments).forEach((name) => {
           if (assignments[name] >= teamCount) delete assignments[name];
@@ -1371,15 +1368,9 @@ export function mountTeamBuilder(container) {
     container.querySelectorAll(".ts-chip").forEach((btn) => {
       btn.addEventListener("click", () => {
         const name = btn.dataset.name;
-        if (teamCount === 2) {
-          assignments[name] = name in assignments ? 1 - assignments[name] : 0;
-          persist();
-          renderKeeping("#ts-board");
-        } else {
-          chipOpen = chipOpen === name ? null : name;
-          render();
-          container.querySelector(`.ts-chip[data-name="${CSS.escape(name)}"]`)?.focus();
-        }
+        chipOpen = chipOpen === name ? null : name;
+        render();
+        container.querySelector(`.ts-chip[data-name="${CSS.escape(name)}"]`)?.focus();
       });
     });
 
