@@ -1,4 +1,4 @@
-import { getEventsOn, getUpcomingEvents, EVENT_TYPE_COLOR, SKIP_DAYS } from "./events.js";
+import { getEventsOn, getUpcomingEvents, EVENT_TYPE_COLOR, SKIP_DAYS, EVENTS } from "./events.js";
 import { getHolidayOn } from "./holidays.js";
 import { dateStr } from "./util.js";
 
@@ -69,6 +69,7 @@ export function mountCalendar(container) {
         <div class="calendar-legend">
           <span><span class="legend-dot" style="background:${dotColor("자체전")}"></span>자체전</span>
           <span><span class="legend-dot" style="background:${dotColor("대회")}"></span>대회</span>
+          ${EVENTS.some((e) => e.type === "모임") ? `<span><span class="legend-dot" style="background:${dotColor("모임")}"></span>모임</span>` : ""}
           <span class="legend-holiday">공휴일</span>
           ${SKIP_DAYS.length ? `<span><span class="legend-dot is-off"></span>쉼</span>` : ""}
         </div>
@@ -114,7 +115,7 @@ export function mountCalendar(container) {
   }
 
   function eventCardHTML(e) {
-    const badgeClass = e.type === "대회" ? "badge-defense" : "badge-offense";
+    const badgeClass = e.type === "대회" ? "badge-defense" : e.type === "모임" ? "badge-set" : "badge-offense";
     if (e.skipped) {
       return `
       <div class="event-card is-off">
