@@ -4893,12 +4893,12 @@ body:has(#ts-search:focus, .ts-guest-input:focus, #ts-paste-text:focus) .ts-dock
 .rec-manual h2 { font-size: var(--fs-lg); margin: 1em 0; }
 
 .rec-nteam { display: flex; align-items: center; gap: 8px; margin: 8px 0 4px; flex-wrap: wrap; }
-.rec-nbtn {
+.rec-nbtn, .rec-sbtn {
   min-height: 44px; padding: 0 18px; border-radius: 10px;
   border: 1px solid var(--accent-line); background: var(--surface);
   color: var(--text); font-size: var(--fs-sm); font-weight: 800; cursor: pointer;
 }
-.rec-nbtn.is-on { border-color: var(--accent); background: var(--surface-2); }
+.rec-nbtn.is-on, .rec-sbtn.is-on { border-color: var(--accent); background: var(--surface-2); }
 .rec-nteam .hint { margin: 0; }
 
 /* 교류전 상대 이름 칸 — 설정 화면과 결과 화면('다음 경기')이 같이 쓴다. */
@@ -5259,4 +5259,24 @@ body.rec-focus #app { padding-top: 8px; padding-bottom: 8px; }
   flex: none; min-height: 44px; min-width: 56px; padding: 0 10px;
   border-radius: 9px; border: 1px solid var(--accent-line); background: transparent;
   color: var(--text); font-size: var(--fs-sm); font-weight: 800; cursor: pointer;
+}
+
+/* 나눠 적기(12/29 기록 탭 개선 B1). 시작 화면의 '폰 두 대로 나눠 적어요?' 줄과
+   결과 화면의 합치기 칸. 단추는 팀 수 단추(.rec-nbtn)와 같은 모양이다. */
+.rec-split { margin: 0 0 14px; }
+.rec-split-lab { display: block; font-size: var(--fs-sm); font-weight: 800; margin-bottom: 6px; }
+.rec-split-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.rec-split .hint { margin: 6px 0 0; }
+.rec-split-box h3 { margin: 0 0 6px; font-size: var(--fs-lg); }
+.rec-split-box .btn { margin: 6px 0; }
+.rec-split-in {
+  display: block; width: 100%; box-sizing: border-box; margin: 6px 0;
+  padding: 8px 10px; border-radius: 10px; border: 1px solid var(--accent-line);
+  background: var(--surface); color: var(--text); font-size: var(--fs-md); font-family: inherit;
+}
+.rec-split-err { color: var(--rec-no-text); font-weight: 800; }
+.rec-split-done {
+  margin: 8px 0; padding: 10px 12px; border-radius: 10px;
+  /* --rec-ok-text 는 밝은 연두 바탕 위에서 4.39 라 모자라서 더 진한 --good 을 쓴다. */
+  background: var(--rec-same-bg); color: var(--good); font-weight: 800;
 }
