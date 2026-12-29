@@ -3,7 +3,8 @@
 // 전에는 한 사람에 한 줄(줄마다 팀 단추)이라 16명이면 16줄이었고, 아래 '팀 구성 미리보기' 에
 // 같은 이름이 또 나왔다. 16명 2팀 390×844 에서 배정 줄 + 미리보기가 화면 길이의 절반쯤.
 //
-// 1) 2팀: 칩을 누르면 반대 팀으로, 남은 사람은 누르면 화이트로. 누른 뒤에도 판이 제자리.
+// 1) 2팀: 칩을 누르면 옮길 팀 단추가 펼쳐진다 — 바로 옮기지 않는다(12/29 피드백: 사람 고르기
+//    → 팀 고르기). 화이트 칩은 → 퍼플 · 빼기, 남은 사람은 → 화이트 · → 퍼플. 옮긴 뒤 판이 제자리.
 // 2) 3팀: 칩을 누르면 옮길 팀 단추가 펼쳐진다(한 번에 한 명). 옮기기 · 빼기.
 // 3) 칸 머리 예상 득점 = 계산 값, 표에 나머지 예상치.
 // 4) 폭 다섯 가지 × 2 · 3팀: 칸 제목 · 예상 줄이 한 줄, 가로 넘침 없음, 누를 곳 44px.
@@ -39,6 +40,7 @@ const 칸들 = (p) => p.evaluate(() => [...document.querySelectorAll(".ts-col")]
 const 판위 = (p) => p.evaluate(() => document.getElementById("ts-board").getBoundingClientRect().top);
 
 // ── 1) 2팀 ──
+const 단추글 = (p) => p.evaluate(() => [...document.querySelectorAll(".ts-move")].map((x) => x.textContent.trim()));
 {
   const { p, ctx } = await 열기(390, 844);
   const 길이 = await p.evaluate(() => document.documentElement.scrollHeight);
@@ -49,14 +51,24 @@ const 판위 = (p) => p.evaluate(() => document.getElementById("ts-board").getBo
   await p.evaluate(() => document.getElementById("ts-board").scrollIntoView({ block: "center" }));
   const 위전 = await 판위(p);
   await p.click(`.ts-chip[data-name="${사람}"]`); await p.waitForTimeout(300);
+  const 펼침 = await p.evaluate((n) => ({
+    열림: document.querySelector(`.ts-chip[data-name="${n}"]`).getAttribute("aria-expanded"),
+    높이: Math.min(...[...document.querySelectorAll(".ts-move")].map((x) => x.getBoundingClientRect().height)),
+  }), 사람);
+  const 그대로 = await 칸들(p);
+  확인(펼침.열림 === "true" && (await 단추글(p)).join() === "→ 퍼플,빼기" && 펼침.높이 >= 44 && 그대로.map((c) => c.제목).join() === "화이트 (8명),퍼플 (8명)",
+    `${사람}(화이트) 누르면 바로 옮기지 않고 ${(await 단추글(p)).join(" · ")} 단추(${Math.round(펼침.높이)}px) · 칸은 그대로 8 · 8`);
+  await p.click(`.ts-move[data-name="${사람}"][data-team="1"]`); await p.waitForTimeout(300);
   const 후 = await 칸들(p);
-  확인(후[1].이름.includes(사람) && !후[0].이름.includes(사람) && 후.map((c) => c.제목).join() === "화이트 (7명),퍼플 (9명)",
-    `${사람} 누르면 화이트 → 퍼플 (${후.map((c) => c.제목).join(" · ")})`);
+  확인(후[1].이름.includes(사람) && !후[0].이름.includes(사람) && 후.map((c) => c.제목).join() === "화이트 (7명),퍼플 (9명)" && await p.locator(".ts-move").count() === 0,
+    `→ 퍼플 누르면 퍼플로 옮기고 단추가 닫힘 (${후.map((c) => c.제목).join(" · ")})`);
   확인(Math.abs((await 판위(p)) - 위전) <= 1, `옮긴 뒤 판이 제자리(${Math.round(위전)} → ${Math.round(await 판위(p))}px)`);
   const 줄 = await p.evaluate(() => document.querySelector(".ts-dock-sum").innerText);
   확인(줄 === "16명 · 화이트 7 · 퍼플 9", `고정 줄도 같이 — "${줄}"`);
   await p.click(`.ts-chip[data-name="${사람}"]`); await p.waitForTimeout(300);
-  확인((await 칸들(p))[0].이름.includes(사람), `한 번 더 누르면 화이트로 돌아옴`);
+  const 퍼플단추 = await 단추글(p);
+  await p.click(`.ts-move[data-name="${사람}"][data-team="0"]`); await p.waitForTimeout(300);
+  확인(퍼플단추.join() === "→ 화이트,빼기" && (await 칸들(p))[0].이름.includes(사람), `퍼플에서는 ${퍼플단추.join(" · ")} — → 화이트 로 돌아옴`);
   const 저장 = await p.evaluate(() => JSON.parse(localStorage.getItem("spirit-team-builder-draft")).assignments);
   확인(저장[사람] === 0, `초안에도 저장(${사람} → ${저장[사람]})`);
   await ctx.close();
@@ -67,9 +79,15 @@ const 판위 = (p) => p.evaluate(() => document.getElementById("ts-board").getBo
   const 제목 = await p.evaluate(() => document.querySelector(".ts-left-title").textContent.trim());
   확인(남은.length === 2 && 제목 === "남은 사람 2명", `판 위 '${제목}' — ${남은.join(", ")}`);
   await p.click(`.ts-chip[data-name="${남은[0]}"]`); await p.waitForTimeout(300);
-  확인((await 칸들(p))[0].이름.includes(남은[0]), `남은 사람 ${남은[0]} 누르면 화이트로`);
+  const 남은단추 = await 단추글(p);
+  await p.click(`.ts-move[data-name="${남은[0]}"][data-team="1"]`); await p.waitForTimeout(300);
+  확인(남은단추.join() === "→ 화이트,→ 퍼플" && (await 칸들(p))[1].이름.includes(남은[0]),
+    `남은 사람 ${남은[0]} 누르면 ${남은단추.join(" · ")} — 화이트를 거치지 않고 바로 퍼플로`);
   await p.click(`.ts-chip[data-name="${남은[1]}"]`); await p.waitForTimeout(300);
-  확인(await p.locator(".ts-left-row").count() === 0, "다 들어가면 남은 사람 줄이 없어짐");
+  await p.click(`.ts-move[data-name="${남은[1]}"][data-team="0"]`); await p.waitForTimeout(300);
+  확인((await 칸들(p))[0].이름.includes(남은[1]) && await p.locator(".ts-left-row").count() === 0, `→ 화이트 로 넣고 다 들어가면 남은 사람 줄이 없어짐`);
+  const 안내 = await p.evaluate(() => document.querySelector("#ts-assign-title + .hint").textContent.trim());
+  확인(안내 === "이름을 누르면 화이트 · 퍼플 중 보낼 팀 단추가 나와요.", `안내 글 "${안내}"`);
   await ctx.close();
 }
 
@@ -148,8 +166,8 @@ const 판위 = (p) => p.evaluate(() => document.getElementById("ts-board").getBo
 for (const [w, h] of [[320, 568], [360, 780], [375, 667], [390, 844], [430, 932]]) {
   for (const teamCount of [2, 3]) {
     const { p, ctx } = await 열기(w, h, { teamCount, n: 18, nAssign: 16 });
-    // 3팀은 칩 하나를 펼친 상태까지 본다.
-    if (teamCount === 3) { await p.locator(".ts-col .ts-chip").first().click(); await p.waitForTimeout(300); }
+    // 칩 하나를 펼친 상태까지 본다(2팀도 이제 단추가 펼쳐진다).
+    await p.locator(".ts-col .ts-chip").first().click(); await p.waitForTimeout(300);
     const r = await p.evaluate(() => {
       // 글자 줄 수 — 글자 조각들의 아랫변을 모아 8px 넘게 떨어진 곳마다 한 줄씩 센다
       // (예상 줄은 '예상' 과 굵은 숫자의 글씨 크기가 달라 아랫변이 1~2px 어긋난다).

@@ -136,14 +136,20 @@ for (const [w, h, 기대] of [[430, 932, 3], [390, 844, 3], [375, 667, 3], [360,
   await ctx.close();
 }
 
-// ── 3) 칩을 펼친 채 첫 배정(남은 사람 칩) — 위가 접혀도 팀 판이 제자리 ──
+// ── 3) 첫 배정(남은 사람 칩 → 팀 단추) — 위가 접혀도 팀 판이 제자리 ──
 {
   const { p, ctx } = await 열기(390, 844);
   await p.evaluate(() => document.getElementById("ts-board").scrollIntoView({ block: "center" }));
   const 이름 = await p.evaluate(() => document.querySelector(".ts-left-list .ts-chip").dataset.name);
-  const 전 = await 위(p, "#ts-board");
+  // 2팀도 칩을 누르면 옮길 팀 단추가 먼저 펼쳐진다(12/29). 펼칠 때 누른 칩이 제자리인지,
+  // 팀을 고른 뒤(위가 접혀도) 팀 판이 고르기 직전 자리 그대로인지 본다.
+  const 칩전 = await 위(p, `.ts-chip[data-name="${이름}"]`);
   await p.locator(".ts-left-list .ts-chip").first().click(); await p.waitForTimeout(300);
+  const 칩후 = await 위(p, `.ts-chip[data-name="${이름}"]`);
+  const 전 = await 위(p, "#ts-board");
+  await p.click(`.ts-move[data-name="${이름}"][data-team="0"]`); await p.waitForTimeout(300);
   const 후 = await 위(p, "#ts-board");
+  확인(Math.abs(칩후 - 칩전) <= 1, `남은 사람 칩을 눌러 팀 단추를 펼쳐도 칩은 제자리(${Math.round(칩전)} → ${Math.round(칩후)}px)`);
   확인(Math.abs(후 - 전) <= 1 && await p.evaluate(() => document.getElementById("ts-pick-body").hidden),
     `첫 배정(남은 사람 ${이름} → 화이트)을 하면 참석자 칸이 접히고 팀 판은 제자리(${Math.round(전)} → ${Math.round(후)}px)`);
   await ctx.close();
