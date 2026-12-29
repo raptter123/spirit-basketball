@@ -10,7 +10,7 @@ import { 화면켜두기 } from "./wakelock.js";
 import { ROSTER } from "./roster.js";
 import { jerseyHTML } from "./jersey.js";
 import { GLOSSARY, GLOSSARY_GROUPS } from "./glossary.js";
-import { getUpcomingEvents, getSkippedBetween, 해끝일정 } from "./events.js";
+import { getUpcomingEvents, getSkippedBetween, 해끝일정, 경기종류 } from "./events.js";
 import { escapeHtml, todayStr } from "./util.js";
 import { 눈HTML, 성탄모자 } from "./winter.js";
 import { 날씨보일때, 날씨채우기 } from "./weather.js";
@@ -151,10 +151,10 @@ function homeNextHTML() {
       ${마감 ? `<p class="home-next-due">${마감}</p>` : ""}
       ${쉼.length ? `<p class="home-next-off">${쉼.map((x) => escapeHtml(x)).join("<br />")}</p>` : ""}
       ${날씨보일때(e) ? `<p class="home-next-weather" id="home-weather" hidden></p>` : ""}
-      <div class="home-next-btns">
+      ${경기종류.has(e.type) ? `<div class="home-next-btns">
         ${e.type === "자체전" ? `<a class="btn" href="#/team-shuffle">팀 짜기</a>` : ""}
         <a class="btn btn-primary" href="#/record">기록 시작</a>
-      </div>
+      </div>` : ""}
       ${rest.length ? `
         <ul class="home-next-rest">
           ${rest.slice(0, 2).map((r) => `

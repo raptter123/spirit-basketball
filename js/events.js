@@ -52,6 +52,17 @@ export const EVENTS = [
       "쿼터 제한 선수 참여 불가",
     ],
   },
+  {
+    // 경기가 아닌 모임. 같은 날 정기 자체전이 있어도 따로 한 장으로 나온다.
+    date: "2027-01-24",
+    title: "2027 신년회",
+    type: "모임",
+    note: "미정 — 장소와 함께 예약 뒤 공지",
+    notes: [
+      "지난 한 해 기록을 돌아보고 새해 혼이 나아갈 방향을 그려 보는 자리",
+      "기록 · 투표를 바탕으로 시상",
+    ],
+  },
 ];
 
 export const RECURRING_EVENTS = [
@@ -97,7 +108,11 @@ function 쉬는날(dateStr, title) {
 export const EVENT_TYPE_COLOR = {
   자체전: "var(--offense)",
   대회: "var(--defense)",
+  모임: "var(--badge-set-fg)",
 };
+
+// 경기인 일정의 종류. 신년회 같은 모임은 '기록 시작' 단추도, '올해 마지막 경기' 셈에도 들지 않는다.
+export const 경기종류 = new Set(["자체전", "대회"]);
 
 function recurringEventsOn(dateStr) {
   const weekday = new Date(`${dateStr}T00:00:00`).getDay();
@@ -129,15 +144,16 @@ export function getEventsOn(dateStr) {
 function 일정있나(from, to) {
   const d = new Date(`${from}T00:00:00`), 끝 = new Date(`${to}T00:00:00`);
   for (; d <= 끝; d.setDate(d.getDate() + 1)) {
-    if (getEventsOn(dateStr(d)).some((x) => !x.skipped)) return true;
+    if (getEventsOn(dateStr(d)).some((x) => !x.skipped && 경기종류.has(x.type))) return true;
   }
   return false;
 }
 
-/** 이 일정이 그해 마지막 일정이면 "마지막", 첫 일정이면 "첫", 아니면 null.
- *  쉬는 날(SKIP_DAYS)은 빼고 센다 — 12/27 을 쉬면 12/20 이 마지막이 된다.
+/** 이 일정이 그해 마지막 경기면 "마지막", 첫 경기면 "첫", 아니면 null(경기가 아니어도 null).
+ *  쉬는 날(SKIP_DAYS)과 경기가 아닌 모임(신년회 등)은 빼고 센다 — 12/27 을 쉬면 12/20 이 마지막이 된다.
  *  같은 날 다른 일정은 따지지 않는다. */
 export function 해끝일정(e) {
+  if (!경기종류.has(e.type)) return null;
   const 해 = e.date.slice(0, 4);
   const 하루 = (s, n) => { const d = new Date(`${s}T00:00:00`); d.setDate(d.getDate() + n); return dateStr(d); };
   // 12/31 · 1/1 이면 범위가 비어(from > to) 일정있나() 가 false — 그대로 마지막 · 첫이 된다.
