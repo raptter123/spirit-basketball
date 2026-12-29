@@ -5224,3 +5224,13 @@ body.rec-focus #app { padding-top: 8px; padding-bottom: 8px; }
   justify-content: space-between;
   gap: 8px;
 }
+
+/* 슛 성공 직후 3초 동안, 같은 팀 다른 선수에게 "어시?" 를 붙인다(js/record.js 어시묻기).
+   누르면 어시로 적힌다. 성공(초록) 계열 점선으로 '지금 물어보는 중' 임을 보인다. */
+.rec-pchip.is-ast-ask { position: relative; border-style: dashed; border-color: var(--rec-ok-text); }
+.rec-pchip .ast-ask {
+  position: absolute; top: -9px; left: 50%; transform: translateX(-50%);
+  padding: 0 5px; border-radius: 6px; line-height: 16px;
+  font-size: var(--fs-xs); font-weight: 800; white-space: nowrap;
+  background: var(--surface); color: var(--rec-ok-text);
+}

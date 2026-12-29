@@ -38,7 +38,9 @@ const 코트 = async (p, sx, sy) => {
   const r = await p.evaluate(() => { const b = document.getElementById("rec-court-svg").getBoundingClientRect(); return { l: b.left, t: b.top, w: b.width, h: b.height }; });
   await p.mouse.click(r.l + (sx / 500) * r.w, r.t + ((sy - 135) / 325) * r.h);
 };
-const 슛 = async (p, 이름, made = true) => { await p.click(`.rec-pchip[data-player="${이름}"]`); await 코트(p, 250, 330); await p.click(made ? "#rec-made" : "#rec-miss"); };
+// 코트 → 선수 → 결과 순서로 적는다. 성공 직후 3초 동안은 같은 팀 선수를 누르면 어시로
+// 적히므로(record.js 어시묻기), 같은 팀이 잇따라 쏘는 이 시험은 코트를 먼저 누른다.
+const 슛 = async (p, 이름, made = true) => { await 코트(p, 250, 330); await p.click(`.rec-pchip[data-player="${이름}"]`); await p.click(made ? "#rec-made" : "#rec-miss"); };
 const 상태 = (p) => p.evaluate(() => ({
   쿼터: document.querySelector("#rec-q b").textContent.trim(),
   창: !!document.getElementById("rec-qc-bg"),

@@ -346,7 +346,16 @@ export function mountRecord(container) {
   let spot = null;      // SPOT_EVENTS 의 key — 다음에 누르는 선수에게 붙는다
   let subIn = null;     // { team, name } | null   — 교체로 들어올 사람
   // 리바를 누른 뒤 공격/수비를 고르기 전까지 true. 고르면 spot 이 rebO/rebD 가 된다.
+  // 슛 실패를 적으면 저절로 true 가 된다 — 실패 뒤에는 거의 늘 리바운드가 따라와서,
+  // '리바' 단추를 찾아 누르는 한 번을 덜어 준다(12/29 기록 탭 개선 A2).
   let rebAsk = false;
+  // 슛 성공 직후 어시를 묻는 동안 { team, shooter } — 같은 팀 다른 선수를 누르면 어시로
+  // 적힌다. 어시묻는시간 이 지나거나 다른 것을 누르면 사라진다. 상대 팀이나 슛한 사람을
+  // 누르면 묻지 않은 것처럼 평소대로 동작한다.
+  let 어시묻기 = null;
+  let 어시타이머 = null;
+  const 어시묻는시간 = 3000;
+  const 어시그만 = () => { 어시묻기 = null; clearTimeout(어시타이머); 어시타이머 = null; };
   // 방금 적은 것 — 다음 한 번 그릴 때만 코트 위에 크게 보여 준다(아래 방금띠).
   let 방금 = null;
   let 방금타이머 = null;
@@ -365,7 +374,7 @@ export function mountRecord(container) {
     if (!session || i < 0 || i >= session.games.length || i === session.at) return;
     session.at = i;
     game = session.games[i];
-    pending = null; armed = null; spot = null; subIn = null; rebAsk = false;
+    pending = null; armed = null; spot = null; subIn = null; rebAsk = false; 어시그만();
     쿼터확인 = null;
     save();
     render();
@@ -597,8 +606,9 @@ export function mountRecord(container) {
   // ── 입력 화면 ────────────────────────────────────────────
   function playerChip(ti, p) {
     const on = armed && armed.team === ti && armed.player === p.name;
-    return `<button type="button" class="rec-pchip${on ? " is-armed" : ""}" data-team="${ti}" data-player="${esc(p.name)}">
-      <span class="no">${hasNumber(p) ? p.number : "–"}</span><span class="nm">${esc(p.name)}</span>
+    const 어시 = 어시묻기 && 어시묻기.team === ti && 어시묻기.shooter !== p.name;
+    return `<button type="button" class="rec-pchip${on ? " is-armed" : ""}${어시 ? " is-ast-ask" : ""}" data-team="${ti}" data-player="${esc(p.name)}">
+      ${어시 ? `<span class="ast-ask" aria-hidden="true">어시?</span>` : ""}<span class="no">${hasNumber(p) ? p.number : "–"}</span><span class="nm">${esc(p.name)}</span>
     </button>`;
   }
 
@@ -616,6 +626,7 @@ export function mountRecord(container) {
     const 쏜팀 = 직전슛팀(game.events);
     const 곁 = 쏜팀 == null ? "" : ` (직전 슛은 ${game.teams[쏜팀].name})`;
     if (rebAsk) return `리바운드 — 공격이야 수비야?${곁}`;
+    if (어시묻기) return "어시 있었어? 같은 팀을 눌러 (없으면 그냥 다음 거)";
     if (spot === "rebO" || spot === "rebD") return `${EVENT_LABEL[spot]} — 누구?${곁}`;
     if (spot) return `${EVENT_LABEL[spot]} — 누구?`;
     if (pending && armed) return "들어갔어?";
@@ -883,6 +894,7 @@ export function mountRecord(container) {
       const { x, y } = 코트좌표(svg, e);
       pending = { x, y, pts: zoneOf(x, y) };
       spot = null;
+      어시그만();
       // 코트를 눌렀으면 슛을 적으려는 것이다. 공수를 묻던 것은 접는다 —
       // 대답하기 전까지 아무것도 못 찍으면 그 물음이 곧 놓친 기록이 된다.
       rebAsk = false;
@@ -902,6 +914,14 @@ export function mountRecord(container) {
           renderLive();
           return;
         }
+        if (어시묻기 && !spot && team === 어시묻기.team && player !== 어시묻기.shooter) {
+          어시그만();
+          이벤트추가({ type: "ast", team, player });
+          armed = null;
+          renderLive();
+          return;
+        }
+        어시그만();
         if (spot) {
           이벤트추가({ type: spot, team, player });
           spot = null;
@@ -922,6 +942,7 @@ export function mountRecord(container) {
       el.addEventListener("click", () => {
         const key = el.dataset.spot;
         rebAsk = false;   // 다른 걸 찍으려는 것이니 묻던 것은 접는다
+        어시그만();
 
         // 코트를 눌러 둔 자리는 버린다. 슛이 아니라 다른 것을 적으려는 것이므로,
         // 들고 있어 봐야 코트에 표시만 남고 다음 누름을 막는다.
@@ -972,10 +993,21 @@ export function mountRecord(container) {
 
     const 슛기록 = (made) => {
       if (!pending || !armed) return;
-      이벤트추가({ type: "shot", team: armed.team, player: armed.player,
+      const 쏜 = armed;
+      이벤트추가({ type: "shot", team: 쏜.team, player: 쏜.player,
         x: pending.x, y: pending.y, pts: pending.pts, made });
       pending = null;
       armed = null;
+      어시그만();
+      if (made) {
+        // 같은 팀에 다른 선수가 있을 때만 묻는다(교류전 상대 팀은 선수가 없다).
+        if ((game.teams[쏜.team].onCourt || []).some((n) => n !== 쏜.player)) {
+          어시묻기 = { team: 쏜.team, shooter: 쏜.player };
+          어시타이머 = setTimeout(() => { 어시묻기 = null; 어시타이머 = null; if (container.isConnected) renderLive(); }, 어시묻는시간);
+        }
+      } else {
+        rebAsk = true;
+      }
       renderLive();
     };
     const 짝 = [["#rec-made", () => 슛기록(true)], ["#rec-miss", () => 슛기록(false)]];
@@ -995,7 +1027,7 @@ export function mountRecord(container) {
         if (지운것.out) t.onCourt = t.onCourt.map((n) => (n === 지운것.player ? 지운것.out : n));
         else t.onCourt = t.onCourt.filter((n) => n !== 지운것.player);
       }
-      pending = null; armed = null; spot = null; subIn = null; rebAsk = false;
+      pending = null; armed = null; spot = null; subIn = null; rebAsk = false; 어시그만();
       // 무엇을 지웠는지 띄운다. 되돌리기를 두 번 눌러 맞게 적은 것까지 지우는 일을 막는다.
       const 지운말 = 지운것?.type === "quarter" ? { 이름: "쿼터 넘김", 무엇: "" } : 방금말(지운것);
       방금 = 지운말 ? { 종류: "etc", ic: "↩", 이름: "취소", 무엇: `${지운말.이름} ${지운말.무엇}`.trim() } : null;
@@ -1010,7 +1042,7 @@ export function mountRecord(container) {
       이벤트추가({ type: "quarter", from: game.q, to: game.q + 1 });
       game.q += 1;
       쿼터확인 = null;
-      pending = null; armed = null; spot = null; subIn = null; rebAsk = false;
+      pending = null; armed = null; spot = null; subIn = null; rebAsk = false; 어시그만();
       save();
       renderLive();
     };
@@ -1082,7 +1114,7 @@ export function mountRecord(container) {
       if (session.games.length) {
         session.at = Math.min(session.at, session.games.length - 1);
         game = session.games[session.at];
-        pending = null; armed = null; spot = null; subIn = null; rebAsk = false;
+        pending = null; armed = null; spot = null; subIn = null; rebAsk = false; 어시그만();
         save();
       } else {
         clearRecordSession();
@@ -1481,7 +1513,7 @@ export function mountRecord(container) {
       session.games.push(새);
       session.at = session.games.length - 1;
       game = 새;
-      pending = null; armed = null; spot = null; subIn = null; rebAsk = false;
+      pending = null; armed = null; spot = null; subIn = null; rebAsk = false; 어시그만();
       차트대상 = null;
       save();
       screen = "live";
