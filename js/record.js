@@ -362,10 +362,100 @@ export function mountRecord(container) {
   // 쿼터를 넘기기 전에 점수판과 맞춰 보는 창. null 이면 닫힘.
   // { 단계: "묻기" | "넣기", 판: [화이트 점수판, 퍼플 점수판] }
   let 쿼터확인 = null;
+  // 1분 연습(12/29 기록 탭 개선 C1). 가짜 경기를 띄우고 할 일을 하나씩 시킨다.
+  // 켜져 있는 동안은 아무것도 저장하지 않는다 — 진짜 기록(세션 · 보관함)은 그대로다.
+  // { 할것: [{ 말, 맞나(e) } | { 말, 되돌리기: true }], 단계, 기준: 단계 시작 때 기록 수,
+  //   틀림: 시킨 것과 다른 게 적혔나, 진짜: { session, game } — 끝나면 되돌려 놓을 것 }
+  let 연습 = null;
   let screen = game ? "live" : "setup";
 
   function save() {
-    if (session) saveRecordSession(session);
+    if (session && !연습) saveRecordSession(session);
+  }
+
+  /** 연습에서 시킬 일. 기록 탭 사용법 그림(docs/record-howto.png)과 같은 순서다.
+   *  a · b 는 화이트 · 퍼플 선수 이름(코트 위 5명 + 벤치 1명). */
+  function 연습할것(a, b) {
+    // 띠가 두 줄을 넘으면 아래 되돌리기 줄이 390×844 화면 밖으로 밀린다. 그래서 짧게 쓴다.
+    const 이름 = (n) => `<b>${esc(n)}</b>`;
+    return [
+      { 말: `${이름(a[0])} 골밑 2점 성공! 자리 → ${이름(a[0])} → ✓ 성공`,
+        맞나: (e) => e.type === "shot" && e.player === a[0] && e.made && e.pts === 2 },
+      { 말: `${이름(a[1])} 어시! "어시?" 붙은 ${이름(a[1])} 콕 (놓치면 어시 → ${이름(a[1])})`,
+        맞나: (e) => e.type === "ast" && e.player === a[1] },
+      { 말: `${이름(b[0])} 3점 실패! 3점 선 밖 → ${이름(b[0])} → ✗ 실패`,
+        맞나: (e) => e.type === "shot" && e.player === b[0] && !e.made && e.pts === 3 },
+      { 말: `${이름(a[2])} 수비 리바! 수비 리바 → ${이름(a[2])}`,
+        맞나: (e) => e.type === "rebD" && e.player === a[2] },
+      { 말: `${이름(b[1])} 스틸! 스틸 → ${이름(b[1])}`,
+        맞나: (e) => e.type === "stl" && e.player === b[1] },
+      { 말: "방금 걸 잘못 적었다 치고 지워 봐 → ↩ 되돌리기", 되돌리기: true },
+      { 말: `교체! 벤치 열고 ${이름(a[5])} 넣기 → 나갈 ${이름(a[3])} 콕`,
+        맞나: (e) => e.type === "sub" && e.player === a[5] && e.out === a[3] },
+      { 말: "1쿼터 끝! 위 쿼터 단추 → ✓ 같아",
+        맞나: (e) => e.type === "quarter" },
+    ];
+  }
+
+  function 연습시작() {
+    const 사람 = ROSTER.slice(0, 12);
+    const 팀 = [0, 1].map((i) => ({ name: TWO_TEAM_NAME[i], players: 사람.filter((_, k) => k % 2 === i) }));
+    const g = newGame({ teams: 팀 });
+    연습 = {
+      할것: 연습할것(...팀.map((t) => t.players.map((p) => p.name))),
+      단계: 0, 기준: 0, 틀림: false, 진짜: { session, game },
+    };
+    session = { games: [g], at: 0 };
+    game = g;
+    pending = null; armed = null; spot = null; subIn = null; rebAsk = false; 어시그만();
+    쿼터확인 = null;
+    screen = "live";
+    render();
+  }
+
+  function 연습끝() {
+    ({ session, game } = 연습.진짜);
+    연습 = null;
+    pending = null; armed = null; spot = null; subIn = null; rebAsk = false; 어시그만();
+    쿼터확인 = null;
+    screen = game ? "live" : "setup";
+    render();
+  }
+
+  /** 기록이 바뀔 때마다(=다시 그릴 때마다) 시킨 일을 했는지 본다. 새로 적힌 것 중 맨
+   *  끝이 시킨 것과 같으면 다음 단계로, 다르면 '틀림' 을 띄워 되돌리기로 지우게 한다. */
+  function 연습확인() {
+    if (!연습 || 연습.단계 >= 연습.할것.length) return;
+    const 지금 = 연습.할것[연습.단계];
+    const n = game.events.length;
+    const 넘어가기 = () => { 연습.단계++; 연습.기준 = n; 연습.틀림 = false; };
+    if (지금.되돌리기) {
+      if (n < 연습.기준) 넘어가기();
+      else 연습.틀림 = n > 연습.기준;
+      return;
+    }
+    if (n > 연습.기준) {
+      if (지금.맞나(game.events[n - 1])) 넘어가기();
+      else 연습.틀림 = true;
+    } else {
+      연습.기준 = n;
+      연습.틀림 = false;
+    }
+  }
+
+  function 연습띠() {
+    const 끝 = 연습.단계 >= 연습.할것.length;
+    return `<div class="rec-practice${끝 ? " is-done" : ""}" role="status">
+      <p class="rec-pr-body">
+        <span class="rec-pr-step">${끝 ? "연습 끝" : `연습 ${연습.단계 + 1}/${연습.할것.length}`}</span>
+        ${끝 ? `<span class="rec-pr-say">🎉 잘했어! 진짜 경기도 이렇게 하면 돼.</span>`
+          // 틀렸을 때는 할 일 대신 이 말을 띄운다. 줄을 더하면 띠가 길어져 아래 되돌리기
+          // 줄이 화면 밖으로 밀린다. 지우고 나면 할 일이 다시 뜬다.
+          : 연습.틀림 ? `<span class="rec-pr-oops">다른 게 적혔어 — 아래 ↩ 되돌리기로 지우고 다시 해 봐</span>`
+            : `<span class="rec-pr-say">${연습.할것[연습.단계].말}</span>`}
+      </p>
+      <button type="button" class="rec-pr-stop" id="rec-pr-stop">${끝 ? "끝내기" : "그만"}</button>
+    </div>`;
   }
 
   /** 경기를 갈아탄다. 고르던 중이던 것은 버린다 — 다른 경기로 넘어가서 찍으면
@@ -436,6 +526,10 @@ export function mountRecord(container) {
                <button type="button" class="btn btn-primary" id="rec-use-draft">이 팀으로 시작</button>
              </div>`
           : `<p class="hint rec-nodraft">팀 편성 화면에서 팀을 먼저 짜면 여기로 바로 넘어옵니다.</p>`}
+        <div class="rec-practice-cta">
+          <span><b>처음이에요?</b> 가짜 경기로 1분만 따라 눌러 보면 손에 익어요. 진짜 기록에는 안 남아요.</span>
+          <button type="button" class="btn-sm" id="rec-practice">1분 연습</button>
+        </div>
         <div class="rec-manual">
           <h2>직접 고르기</h2>
           <div class="rec-nteam">
@@ -594,6 +688,8 @@ export function mountRecord(container) {
         players: names.map((n) => ROSTER.find((r) => r.name === n) || { name: n }),
       }))));
     });
+
+    container.querySelector("#rec-practice").addEventListener("click", 연습시작);
 
     const use = container.querySelector("#rec-use-draft");
     if (use) use.addEventListener("click", () => {
@@ -760,6 +856,7 @@ export function mountRecord(container) {
   }
 
   function renderLive() {
+    연습확인();
     const [sa, sb] = 경기점수(game).map(점수글);
     clearTimeout(방금타이머);
     const 보일것 = 방금;
@@ -785,6 +882,7 @@ export function mountRecord(container) {
           </button>
           <a class="rec-exit" href="#/" title="홈으로">✕</a>
         </div>
+        ${연습 ? 연습띠() : ""}
 
         <div class="rec-court">
           <svg viewBox="${COURT_VIEW}" id="rec-court-svg">
@@ -854,10 +952,10 @@ export function mountRecord(container) {
           <div class="rec-n">이번 경기<br /><b>${playCount(game.events)}</b>번</div>
         </div>
 
-        <div class="rec-bottom">
+        ${연습 ? "" : `<div class="rec-bottom">
           <button type="button" class="btn" id="rec-finish">결과 보기</button>
           <button type="button" class="btn btn-danger" id="rec-scrap">기록 버리기</button>
-        </div>
+        </div>`}
         ${쿼터확인창()}
       </div>
     `;
@@ -1093,14 +1191,16 @@ export function mountRecord(container) {
       });
     }
 
-    container.querySelector("#rec-finish").addEventListener("click", () => {
+    // 연습 중에는 결과 보기 · 기록 버리기가 없다(보관함에 들어가면 안 된다).
+    container.querySelector("#rec-pr-stop")?.addEventListener("click", 연습끝);
+    container.querySelector("#rec-finish")?.addEventListener("click", () => {
       // 결과 화면에 들어오는 순간 보관함에 넣는다. 엑셀을 못 받고 화면을 닫거나
       // '새 경기' 를 눌러도 기록이 남아 있어야 한다.
       archiveRecordGame(game);
       screen = "done";
       render();
     });
-    container.querySelector("#rec-scrap").addEventListener("click", () => {
+    container.querySelector("#rec-scrap")?.addEventListener("click", () => {
       // 세션에 경기가 여럿이면 이 경기만 버린다. 나머지 경기는 그대로 굴러가야 한다.
       const 여럿 = session.games.length > 1;
       const 말 = 여럿
