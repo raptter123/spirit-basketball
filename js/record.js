@@ -164,11 +164,102 @@ export const 우리팀이름 = "혼";
  *  곳은 반드시 이 함수를 쓴다. (쿼터별처럼 이벤트 일부를 셀 때만 scoreOf 를 쓴다.) */
 export function 경기점수(game) {
   const s = scoreOf(game.events);
+  // 나눠 적는 중이면 다른 팀은 이 폰이 안 적었다. 0 으로 두면 "0점" 으로 읽히므로 모른다(null).
+  if (나눠적는중(game)) s[1 - game.맡음] = null;
   if (!교류전(game)) return s;
   const 적은것 = game.teams[1].final;
   if (Number.isFinite(적은것)) s[1] = 적은것;
   else if (!game.events.some((e) => e.type === "opp")) s[1] = null;
   return s;
+}
+
+// ── 나눠 적기 (12/29 기록 탭 개선 B1) ─────────────────────────────
+// 폰 두 대가 팀 하나씩 맡아 적고(game.맡음 = 0 | 1), 경기가 끝나면 한 폰의 기록을
+// 글자로 복사해 카톡으로 보내고, 다른 폰에서 붙여넣어 한 경기로 합친다. 서버가 없어서
+// 사람이 한 번 옮겨 주는 것이다. 글은 "혼기록Z:<deflate → base64url>" 한 줄을 담는다
+// (압축을 못 하는 브라우저는 "혼기록J:<JSON → base64url>"). 카톡이 긴 줄을 꺾어도
+// 읽히도록, 읽을 때는 그 사이의 공백 · 줄바꿈을 버린다.
+
+/** 나눠 적는 중인 경기인가 — 팀 하나만 맡았고 아직 안 합쳤다. */
+export function 나눠적는중(game) {
+  return game?.맡음 === 0 || game?.맡음 === 1;
+}
+
+const 나눔표 = "혼기록";
+const b64url = (bytes) => {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+const b64바이트 = (s) => {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+};
+const 흘려받기 = (bytes, 거름) => new Response(new Blob([bytes]).stream().pipeThrough(거름)).arrayBuffer();
+
+/** 맡은 팀 기록을 카톡으로 보낼 글로 만든다. 쿼터 넘김은 담지 않는다 — 받는 폰의
+ *  쿼터를 따른다(두 폰이 서로 다른 때에 눌렀을 수 있다). */
+export async function 나눔글(game) {
+  const k = game.맡음;
+  const 짐 = {
+    v: 1, date: game.date, teams: game.teams.map((t) => t.name), 맡음: k,
+    players: game.teams[k].players.map((p) => p.name), onCourt: game.teams[k].onCourt,
+    events: game.events.filter((e) => e.team === k && e.type !== "quarter"),
+  };
+  const 바이트 = new TextEncoder().encode(JSON.stringify(짐));
+  const 줄임 = typeof CompressionStream === "function";
+  const 몸 = 줄임 ? new Uint8Array(await 흘려받기(바이트, new CompressionStream("deflate-raw"))) : 바이트;
+  return `🏀 ${game.teams[k].name} 기록 ${playCount(짐.events)}개 (${game.date})\n`
+    + `받는 폰: 기록 탭 결과 화면의 '폰 두 대 기록 합치기' 칸에 이 글을 통째로 붙여넣어 주세요.\n`
+    + `${나눔표}${줄임 ? "Z" : "J"}:${b64url(몸)}`;
+}
+
+/** 받은 글을 game 에 합친다. 합친 수와 팀 이름을 돌려주고, 못 합치면 사람이 읽을
+ *  말을 담아 던진다. 같은 기록(시각 · 종류 · 선수가 같은 것)은 두 번 넣지 않는다. */
+export async function 나눔합치기(game, 글) {
+  const m = String(글 || "").match(/혼기록([ZJ]):([A-Za-z0-9_\-\s]+)/);
+  if (!m) throw new Error("받은 글에서 기록을 못 찾았어요. 카톡 글을 통째로 복사해 붙여넣어 주세요.");
+  let 짐;
+  try {
+    const 바이트 = b64바이트(m[2].replace(/\s+/g, ""));
+    if (m[1] === "Z" && typeof DecompressionStream !== "function") {
+      throw new Error("이 폰 브라우저가 압축된 글을 못 읽어요. 다른 폰에서 합쳐 주세요.");
+    }
+    const 풀림 = m[1] === "Z" ? await 흘려받기(바이트, new DecompressionStream("deflate-raw")) : 바이트;
+    짐 = JSON.parse(new TextDecoder().decode(풀림));
+  } catch (err) {
+    if (err?.message?.includes("브라우저")) throw err;
+    throw new Error("글이 중간에 잘렸거나 바뀌었어요. 카톡 글을 다시 통째로 복사해 주세요.");
+  }
+  const k = 짐?.맡음;
+  if (짐?.v !== 1 || !(k === 0 || k === 1) || !Array.isArray(짐.events)) {
+    throw new Error("이 글은 기록 탭에서 만든 글이 아니에요.");
+  }
+  const 이름 = game.teams.map((t) => t.name);
+  if (교류전(game) || 짐.teams?.join("|") !== 이름.join("|")) {
+    throw new Error(`팀이 달라서 못 합쳐요 — 받은 글은 ${(짐.teams || []).join(" : ")}, 이 경기는 ${이름.join(" : ")}.`);
+  }
+  if (game.맡음 === k) {
+    throw new Error(`둘 다 ${이름[k]} 기록이에요. ${이름[1 - k]} 쪽을 맡은 폰의 글을 붙여넣어 주세요.`);
+  }
+  // 쿼터는 이 폰의 쿼터 넘김을 따른다. 이 폰에 쿼터 넘김이 하나도 없으면 보낸 폰 것 그대로.
+  const 넘김 = game.events.filter((e) => e.type === "quarter");
+  const 쿼터 = (t, q) => (넘김.length ? 넘김.filter((e) => e.t <= t).reduce((a, e) => e.to, 1) : q);
+  const 열쇠 = (e) => `${e.t}|${e.type}|${e.team}|${e.player || ""}`;
+  const 있는것 = new Set(game.events.map(열쇠));
+  const 새것 = 짐.events.filter((e) => e && e.team === k && !있는것.has(열쇠(e)))
+    .map((e) => ({ ...e, q: 쿼터(e.t, e.q) }));
+  const 팀 = game.teams[k];
+  for (const n of 짐.players || []) {
+    if (!팀.players.some((p) => p.name === n)) 팀.players.push(ROSTER.find((r) => r.name === n) || { name: n });
+  }
+  // +/- 는 지금 코트 위 다섯과 교체 기록을 거꾸로 되짚어 시작 다섯을 찾는다(시작라인업).
+  // 그 팀 교체는 보낸 폰이 적었으므로, 지금 코트 위도 보낸 폰 것을 써야 맞는다.
+  if (Array.isArray(짐.onCourt)) 팀.onCourt = [...짐.onCourt];
+  game.events = [...game.events, ...새것].sort((a, b) => a.t - b.t);
+  delete game.맡음;
+  game.합침 = { 팀: k, 수: playCount(새것), at: Date.now() };
+  return { 더함: playCount(새것), 팀이름: 이름[k] };
 }
 
 /** 이긴 팀 번호. 비기면 -1, 상대 점수를 아직 안 적었으면 null. */
@@ -367,6 +458,8 @@ export function mountRecord(container) {
   // { 할것: [{ 말, 맞나(e) } | { 말, 되돌리기: true }], 단계, 기준: 단계 시작 때 기록 수,
   //   틀림: 시킨 것과 다른 게 적혔나, 진짜: { session, game } — 끝나면 되돌려 놓을 것 }
   let 연습 = null;
+  // 방금 합친 것 — 결과 화면을 한 번 그릴 때만 맨 위에 띄운다(나눠 적기 B1).
+  let 합친말 = null;
   let screen = game ? "live" : "setup";
 
   function save() {
@@ -477,6 +570,9 @@ export function mountRecord(container) {
     save();
     screen = "live";
     render();
+    // 시작 단추를 누르려고 아래로 내려 둔 채면 기록 화면이 내려간 채 열려 코트 위쪽이
+    // 잘린다(작은 폰에서는 '폰 두 대로 나눠 적어요?' 줄 때문에 시작 단추가 첫 화면 밖이다).
+    window.scrollTo(0, 0);
   }
 
   // ── 설정 화면 ────────────────────────────────────────────
@@ -518,6 +614,14 @@ export function mountRecord(container) {
     container.innerHTML = `
       <div class="rec-setup">
         <p class="hint">경기 시작 전에 뛰는 사람을 정해주세요. 팀 편성 화면에서 팀을 짰다면 그대로 가져옵니다.</p>
+        <div class="rec-split" id="rec-split">
+          <span class="rec-split-lab">폰 두 대로 나눠 적어요?</span>
+          <div class="rec-split-btns" role="group" aria-label="이 폰이 적을 팀">
+            <button type="button" class="rec-sbtn is-on" data-split="" aria-pressed="true">혼자 다</button>
+            ${TWO_TEAM_NAME.map((n, i) => `<button type="button" class="rec-sbtn" data-split="${i}" aria-pressed="false">${n}만</button>`).join("")}
+          </div>
+          <p class="hint" id="rec-split-say" hidden></p>
+        </div>
         ${있음
           ? `<div class="rec-from-draft">
                <b>방금 짠 팀이 있어요</b>
@@ -568,6 +672,28 @@ export function mountRecord(container) {
     let 팀수 = 2;
     let picked = [[], []];
     let next = 0;
+    // 나눠 적기(B1) — 이 폰이 맡을 팀. null 이면 혼자 둘 다. 2팀 경기에만 쓴다.
+    let 맡음 = null;
+    const 나눔줄 = () => {
+      const 줄 = container.querySelector("#rec-split");
+      줄.hidden = !(팀수 === 2 || fromDraft?.teams.length === 2);
+      for (const el of 줄.querySelectorAll(".rec-sbtn")) {
+        const on = (el.dataset.split === "" ? null : Number(el.dataset.split)) === 맡음;
+        el.classList.toggle("is-on", on);
+        el.setAttribute("aria-pressed", String(on));
+      }
+      const 말 = 줄.querySelector("#rec-split-say");
+      말.hidden = 맡음 == null;
+      if (맡음 != null) {
+        말.innerHTML = `이 폰은 <b>${TWO_TEAM_NAME[맡음]}</b>만 적어요. ${TWO_TEAM_NAME[1 - 맡음]} 쪽은 다른 폰이 적고,
+          끝나고 결과 화면에서 한 폰으로 합쳐요.`;
+      }
+    };
+    /** 2팀 한 경기일 때만 맡은 팀을 붙인다(3파전 · 교류전은 나눠 적지 않는다). */
+    const 나눠붙여 = (games) => {
+      if (맡음 != null && games.length === 1 && !교류전(games[0])) games[0].맡음 = 맡음;
+      return games;
+    };
     // 교류전(1팀)이면 우리 팀 이름은 '혼' 하나다. 칸 이름표도 그걸 따른다.
     const 칸이름 = (i) => (팀수 === 1 ? 우리팀이름 : 팀이름들(팀수)[i]);
     const 다시그리기 = () => {
@@ -590,6 +716,7 @@ export function mountRecord(container) {
           : 팀수 === 2 ? "한 경기로 시작해요"
             : `${대진.map(([a, c]) => `${TEAM_NAME[a]}–${TEAM_NAME[c]}`).join(" · ")} 세 경기`;
       container.querySelector("#rec-opp-field").hidden = 팀수 !== 1;
+      나눔줄();
       const btn = container.querySelector("#rec-start");
       const 빈팀 = picked.filter((t) => !t.length).length;
       btn.disabled = 빈팀 > 0;
@@ -604,6 +731,12 @@ export function mountRecord(container) {
     // 핸들러가 한 겹씩 쌓인다. 그러면 옛 핸들러가 옛 picked 배열을 새 화면에 써서
     // 고른 사람이 되살아난다. 새로 만든 요소에 걸면 옛 것은 요소와 함께 사라진다.
     container.querySelector(".rec-setup").addEventListener("click", (e) => {
+      const 나눔 = e.target.closest(".rec-sbtn");
+      if (나눔) {
+        맡음 = 나눔.dataset.split === "" ? null : Number(나눔.dataset.split);
+        나눔줄();
+        return;
+      }
       const n팀 = e.target.closest(".rec-nbtn");
       if (n팀) {
         const v = Number(n팀.dataset.n);
@@ -683,17 +816,17 @@ export function mountRecord(container) {
         세션시작([교류전경기(사람(picked[0]), 상대, 1)]);
         return;
       }
-      세션시작(경기들만들기(picked.map((names, i) => ({
+      세션시작(나눠붙여(경기들만들기(picked.map((names, i) => ({
         name: 팀이름들(picked.length)[i],
         players: names.map((n) => ROSTER.find((r) => r.name === n) || { name: n }),
-      }))));
+      })))));
     });
 
     container.querySelector("#rec-practice").addEventListener("click", 연습시작);
 
     const use = container.querySelector("#rec-use-draft");
     if (use) use.addEventListener("click", () => {
-      세션시작(경기들만들기(fromDraft.teams, fromDraft.gameDate));
+      세션시작(나눠붙여(경기들만들기(fromDraft.teams, fromDraft.gameDate)));
     });
 
     다시그리기();
@@ -863,8 +996,10 @@ export function mountRecord(container) {
     방금 = null;
     const onCourt = game.teams.map((t) =>
       t.players.filter((p) => t.onCourt.includes(p.name)));
-    const bench = game.teams.map((t) =>
-      t.players.filter((p) => !t.onCourt.includes(p.name)));
+    // 나눠 적는 중이면 다른 팀은 다른 폰 몫이다 — 칩도 벤치도 안 보인다.
+    const 남의팀 = (ti) => 나눠적는중(game) && ti !== game.맡음;
+    const bench = game.teams.map((t, ti) =>
+      남의팀(ti) ? [] : t.players.filter((p) => !t.onCourt.includes(p.name)));
 
     container.innerHTML = `
       <div class="rec-live">
@@ -910,7 +1045,7 @@ export function mountRecord(container) {
         </div>
 
         <div class="rec-side">
-          ${game.teams.map((t, ti) => t.opp ? "" : `
+          ${game.teams.map((t, ti) => t.opp || 남의팀(ti) ? "" : `
             <div class="rec-team-row" data-t="${팀색자리(game, ti)}">
               <span class="rec-team-tag">${esc(t.name)}</span>
               ${onCourt[ti].map((p) => playerChip(ti, p)).join("")}
@@ -1473,6 +1608,20 @@ export function mountRecord(container) {
         ${경기전환줄()}
         <h2 class="rec-final">${esc(game.teams[0].name)} <b>${sa}</b> : <b>${sb}</b> ${esc(game.teams[1].name)}</h2>
         <p class="hint">${game.date} · 기록 ${playCount(game.events)}개 · ${qLabel(마지막쿼터(), game.quarters)}까지</p>
+        ${합친말 ? `<p class="rec-split-done" role="status">✓ ${esc(합친말)}</p>` : ""}
+        ${나눠적는중(game) ? `
+        <div class="rec-save rec-split-box">
+          <h3>폰 두 대 기록 합치기</h3>
+          <p class="hint">이 폰은 <b>${esc(game.teams[game.맡음].name)}</b>만 적었어요.
+            <b>한 폰</b>에서 '기록 복사' → 카톡으로 보내고, <b>다른 폰</b>에서 그 글을 길게 눌러 복사해
+            아래 칸에 붙여넣은 뒤 '합치기' 를 누르세요. 어느 폰으로 합쳐도 돼요.</p>
+          <button type="button" class="btn" id="rec-split-copy">${esc(game.teams[game.맡음].name)} 기록 복사</button>
+          <textarea class="rec-band-text" id="rec-split-out" readonly rows="3" hidden></textarea>
+          <textarea class="rec-split-in" id="rec-split-in" rows="3" placeholder="받은 글을 여기에 붙여넣기"
+            aria-label="다른 폰에서 받은 기록 글"></textarea>
+          <button type="button" class="btn btn-primary" id="rec-split-merge">합치기</button>
+          <p class="hint rec-split-err" id="rec-split-err" role="alert" hidden></p>
+        </div>` : ""}
 
         ${교류전(game) ? `
         <div class="rec-save rec-oppfinal">
@@ -1560,6 +1709,37 @@ export function mountRecord(container) {
       </div>
     `;
     renderChart();
+    합친말 = null;
+    container.querySelector("#rec-split-copy")?.addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      const 글 = await 나눔글(game);
+      try {
+        await navigator.clipboard.writeText(글);
+        btn.textContent = "복사됨! 카톡으로 다른 폰에 보내 주세요";
+      } catch {
+        // 클립보드를 막아 둔 브라우저 — 글을 보여 주고 골라 준다(밴드용 글 복사와 같은 길).
+        const 칸 = container.querySelector("#rec-split-out");
+        칸.value = 글;
+        칸.hidden = false;
+        칸.focus();
+        칸.select();
+        btn.textContent = "복사 실패 — 아래 글을 직접 복사하세요";
+      }
+    });
+    container.querySelector("#rec-split-merge")?.addEventListener("click", async () => {
+      const 틀림 = container.querySelector("#rec-split-err");
+      try {
+        const r = await 나눔합치기(game, container.querySelector("#rec-split-in").value);
+        save();
+        archiveRecordGame(game);
+        합친말 = `${r.팀이름} 기록 ${r.더함}개를 합쳤어요`;
+        renderDone();
+        window.scrollTo(0, 0);
+      } catch (err) {
+        틀림.textContent = err?.message || String(err);
+        틀림.hidden = false;
+      }
+    });
     container.querySelector("#rec-band-img").addEventListener("click", (e) => 결과이미지받기버튼(e.currentTarget));
     container.querySelector("#rec-band").addEventListener("click", async (e) => {
       const btn = e.currentTarget;
